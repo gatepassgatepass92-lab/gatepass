@@ -344,6 +344,7 @@ const DELIVERY_DOMAINS={
  'Zepto':'zeptonow.com'
 };
 function companyLogoUrl(name){
+ if(name==='DTDC')return 'dtdc-logo.png';
  const d=DELIVERY_DOMAINS[name];
  return d?`https://www.google.com/s2/favicons?domain=${d}&sz=128`:'';
 }
