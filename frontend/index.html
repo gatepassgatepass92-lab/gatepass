@@ -84,7 +84,23 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
      <input id="dcompOther" class="hide" placeholder="Enter delivery company name *">
     </div>
     <input id="vn" placeholder="Visitor name *"><input id="ph" type="tel" placeholder="Phone number">
-    <input id="vh" placeholder="Vehicle no. (e.g. KA01AB1234)"><input id="wm" placeholder="Whom to meet / Flat no. *">
+    <input id="vh" placeholder="Vehicle no. (e.g. KA01AB1234)">
+    <select id="flatPick" onchange="onFlatPick()">
+     <option value="">Select Resident Flat *</option>
+    </select>
+    <div id="blockFlatRow" class="row">
+     <select id="blk" onchange="syncBlockFlat()">
+      <option value="">Block (A/B/C/D)</option>
+      <option value="A">Block A</option>
+      <option value="B">Block B</option>
+      <option value="C">Block C</option>
+      <option value="D">Block D</option>
+     </select>
+     <select id="fno" onchange="syncBlockFlat()">
+      <option value="">Flat No.</option>
+     </select>
+    </div>
+    <input id="wm" class="hide" placeholder="Whom to meet / Flat no. *">
     <input id="pu" placeholder="Purpose (guest, service, parcel...)">
    <div class="loc-bar">
     <input id="loc" placeholder="Apartment / Location (auto-detecting...)" oninput="onLocInput()">
@@ -171,7 +187,7 @@ function start(){
   if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{loadMyEntries();loadRequests()},5000);
  }else{
   tab('ent');$('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);
-  detectLocation(false);load();loadRequests();
+  initFlatDropdowns();detectLocation(false);load();loadRequests();
   if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{if(document.activeElement!==$('q')){load();loadRequests()}},5000);
   if(a){stats();guards();residents()}
  }
@@ -306,15 +322,47 @@ function onTypeChange(){
 function onCompChange(){
  $('dcompOther').classList.toggle('hide',$('dcomp').value!=='Other');
 }
+async function initFlatDropdowns(){
+ const fno=$('fno');
+ if(fno&&fno.options.length<=1){
+  for(let fl=1;fl<=5;fl++){for(let u=1;u<=10;u++){const n=fl+'0'+(u<10?u:'');const v=fl*100+u;const o=document.createElement('option');o.value=String(v);o.textContent='Flat '+v;fno.appendChild(o)}}
+ }
+ try{
+  const flats=await api('entries/flats');
+  const sel=$('flatPick');if(!sel)return;
+  sel.innerHTML='<option value="">Select Resident Flat *</option>'+
+   flats.map(x=>`<option value="${esc(x.flatNo)}">${esc(x.flatNo)} — ${esc(x.name)}</option>`).join('')+
+   '<option value="__OTHER__">Other (Choose Block &amp; Flat)</option>';
+ }catch(_){}
+}
+function onFlatPick(){
+ const v=$('flatPick').value;
+ const isOther=v==='__OTHER__'||!v;
+ $('blockFlatRow').classList.toggle('hide',!isOther);
+ if(v&&v!=='__OTHER__'){$('wm').value=v}
+ else{syncBlockFlat()}
+}
+function syncBlockFlat(){
+ const b=$('blk').value,n=$('fno').value;
+ $('wm').value=(b&&n)?(b+'-'+n):(b||n||'');
+}
 async function addEntry(){try{
  const entryType=$('etype').value;
  const company=entryType==='delivery'?($('dcomp').value==='Other'?$('dcompOther').value.trim():$('dcomp').value):'';
  if(entryType==='delivery'&&!company){alert('Please select or enter the delivery company');return}
+ if(!$('wm').value.trim()){alert('Please select a Flat / Block & Number');return}
  const typedLoc=$('loc').value.trim();
  const location=LOC?{lat:LOC.lat,lng:LOC.lng,address:typedLoc||LOC.address}:(typedLoc?{address:typedLoc}:undefined);
  const res=await api('entries','POST',{visitorName:$('vn').value,phone:$('ph').value,vehicleNo:$('vh').value,whomToMeet:$('wm').value,purpose:$('pu').value,entryType,company,photo:PHOTO||undefined,location});
- $('entryMsg').innerHTML=res.notifiedResident?`<span style="color:#2e7d32">🔔 Notification sent to <b>${esc(res.notifiedResident.name)}</b> (Flat ${esc(res.notifiedResident.flatNo)})</span>`:'<span style="color:#667">Entry saved (no resident account linked to this flat).</span>';
- ['vn','ph','vh','wm','pu','dcompOther'].forEach(i=>$(i).value='');$('etype').value='visitor';$('dcomp').value='';onTypeChange();onCompChange();clearPhoto();stopCamera();load();if(R=='admin')stats()}catch(e){alert(e.message)}}
+ if(res.notifiedResident){
+  const nr=res.notifiedResident;
+  const msg=`GatePass Alert for Flat ${nr.flatNo}: ${res.visitorName} (${res.entryType==='delivery'?'Delivery'+(res.company?' - '+res.company:''):'Visitor'}) is at the gate. Open GatePass to Approve/Deny.`;
+  const smsBtn=nr.phone?` <a href="sms:${esc(nr.phone)}?body=${encodeURIComponent(msg)}"><button type="button" class="s">📱 SMS ${esc(nr.name)}</button></a>`:'';
+  $('entryMsg').innerHTML=`<span style="color:#2e7d32">🔔 In-app notification sent to <b>${esc(nr.name)}</b> (Flat ${esc(nr.flatNo)})</span>${smsBtn}`;
+ }else{
+  $('entryMsg').innerHTML='<span style="color:#667">Entry saved (no resident account linked to this flat).</span>';
+ }
+ ['vn','ph','vh','wm','pu','dcompOther'].forEach(i=>$(i).value='');$('etype').value='visitor';$('dcomp').value='';$('flatPick').value='';$('blk').value='';$('fno').value='';$('blockFlatRow').classList.remove('hide');onTypeChange();onCompChange();clearPhoto();stopCamera();load();if(R=='admin')stats()}catch(e){alert(e.message)}}
 async function loadMyEntries(){
  if(R!=='resident')return;
  try{

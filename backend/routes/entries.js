@@ -6,6 +6,12 @@ const { auth, wrap } = require('../middleware/auth');
 
 const normFlat = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+// Guard & Admin fetch registered flats/residents for dropdown selection
+router.get('/flats', auth(['guard', 'admin']), wrap(async (req, res) => {
+  const list = await User.find({ role: 'resident' }).select('name flatNo phone').sort({ flatNo: 1 });
+  res.json(list);
+}));
+
 // Resident sees entries matching their flat (for live gate notifications & history)
 router.get('/my', auth(['resident', 'admin']), wrap(async (req, res) => {
   const flat = normFlat(req.query.flatNo || req.user.flatNo);
@@ -34,7 +40,7 @@ router.post('/', auth(), wrap(async (req, res) => {
     approvalStatus: 'pending' });
   const residents = await User.find({ role: 'resident' }).select('name flatNo phone');
   const match = residents.find(u => normFlat(u.flatNo) === normFlat(whomToMeet));
-  res.json({ ...entry.toObject(), notifiedResident: match ? { name: match.name, flatNo: match.flatNo } : null });
+  res.json({ ...entry.toObject(), notifiedResident: match ? { name: match.name, flatNo: match.flatNo, phone: match.phone || '' } : null });
 }));
 router.put('/:id/decision', auth(['resident', 'admin']), wrap(async (req, res) => {
   const { decision } = req.body;
