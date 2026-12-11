@@ -6,7 +6,7 @@ header{background:#1a237e;color:#fff;padding:8px 14px;display:flex;align-items:c
 header img{height:38px;background:#fff;border-radius:6px}header b{flex:1}
 main{max-width:900px;margin:auto;padding:14px}
 .card{background:#fff;border-radius:12px;padding:14px;margin-bottom:14px;box-shadow:0 1px 4px #0002}
-input{width:100%;padding:10px;margin:4px 0 10px;border:1px solid #ccd;border-radius:8px;font-size:16px;box-sizing:border-box}
+input,select{width:100%;padding:10px;margin:4px 0 10px;border:1px solid #ccd;border-radius:8px;font-size:16px;box-sizing:border-box;background:#fff}
 button{background:#f57c00;color:#fff;border:0;padding:10px 16px;border-radius:8px;font-size:15px;cursor:pointer;margin:2px}
 .b{background:#1a237e}.r{background:#c62828}.s{padding:5px 9px;font-size:13px}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid #eee;text-align:left}
@@ -61,10 +61,31 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
    <div id="verifyResult"></div>
    <div id="pendingPasses" style="margin-top:8px"></div>
   </div>
-  <div id="form" class="card"><h3>New Entry</h3>
-   <input id="vn" placeholder="Visitor name *"><input id="ph" type="tel" placeholder="Phone number">
-   <input id="vh" placeholder="Vehicle no. (e.g. KA01AB1234)"><input id="wm" placeholder="Whom to meet / Flat no. *">
-   <input id="pu" placeholder="Purpose (delivery, guest, service...)">
+   <div id="form" class="card"><h3>New Entry</h3>
+    <select id="etype" onchange="onTypeChange()">
+     <option value="visitor">🧑 Visitor</option>
+     <option value="delivery">📦 Delivery</option>
+    </select>
+    <div id="delivBox" class="hide">
+     <select id="dcomp" onchange="onCompChange()">
+      <option value="">Select Delivery Company *</option>
+      <option>DTDC</option>
+      <option>Blue Dart</option>
+      <option>Professional Courier</option>
+      <option>Amazon</option>
+      <option>Flipkart</option>
+      <option>Delhivery</option>
+      <option>Swiggy</option>
+      <option>Zomato</option>
+      <option>Blinkit</option>
+      <option>Zepto</option>
+      <option value="Other">Other</option>
+     </select>
+     <input id="dcompOther" class="hide" placeholder="Enter delivery company name *">
+    </div>
+    <input id="vn" placeholder="Visitor name *"><input id="ph" type="tel" placeholder="Phone number">
+    <input id="vh" placeholder="Vehicle no. (e.g. KA01AB1234)"><input id="wm" placeholder="Whom to meet / Flat no. *">
+    <input id="pu" placeholder="Purpose (guest, service, parcel...)">
    <div class="loc-bar">
     <input id="loc" placeholder="Apartment / Location (auto-detecting...)" oninput="onLocInput()">
     <button type="button" class="s b" onclick="detectLocation(true)">📍 Detect</button>
@@ -271,17 +292,29 @@ async function load(){try{E=await api('entries?q='+encodeURIComponent($('q').val
   const locHtml=e.location&&e.location.lat!=null?`<a href="https://maps.google.com/?q=${e.location.lat},${e.location.lng}" target="_blank" rel="noopener">${locText}</a>`:locText;
   const st=e.approvalStatus||'pending';
   const stLabel={pending:'⏳ Waiting Resident',approved:'✅ Approved',leave_at_gate:'📦 Leave at Gate',denied:'❌ Denied'}[st]||st;
-  return `<tr><td>${img}<span>${esc(e.visitorName)}<br><small>${esc(e.phone||'')}</small></span></td><td>${esc(e.vehicleNo||'-')}</td><td>${esc(e.whomToMeet)}<br><small>${esc(e.purpose||'')}</small><br><span class="badge b-${esc(st)}">${esc(stLabel)}</span></td><td><small>${locHtml}</small></td><td>${f(e.inTime)}</td>
+  const typeTag=e.entryType==='delivery'?`📦 Delivery${e.company?' ('+esc(e.company)+')':''}`:'🧑 Visitor';
+  return `<tr><td>${img}<span>${esc(e.visitorName)}<br><small>${typeTag}${e.phone?' • '+esc(e.phone):''}</small></span></td><td>${esc(e.vehicleNo||'-')}</td><td>${esc(e.whomToMeet)}<br><small>${esc(e.purpose||'')}</small><br><span class="badge b-${esc(st)}">${esc(stLabel)}</span></td><td><small>${locHtml}</small></td><td>${f(e.inTime)}</td>
  <td>${e.outTime?f(e.outTime):`<span class="in">Inside</span> <button class="s" onclick="out('${e._id}')">Mark Out</button>`}</td>
  <td>${R=='admin'?`<button class="s r" onclick="del('${e._id}')">X</button>`:''}</td></tr>`;
  }).join('')||'<tr><td colspan=7>No entries</td></tr>'}catch(e){alert(e.message)}}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function onTypeChange(){
+ const d=$('etype').value==='delivery';
+ $('delivBox').classList.toggle('hide',!d);
+ $('vn').placeholder=d?'Delivery person name *':'Visitor name *';
+}
+function onCompChange(){
+ $('dcompOther').classList.toggle('hide',$('dcomp').value!=='Other');
+}
 async function addEntry(){try{
+ const entryType=$('etype').value;
+ const company=entryType==='delivery'?($('dcomp').value==='Other'?$('dcompOther').value.trim():$('dcomp').value):'';
+ if(entryType==='delivery'&&!company){alert('Please select or enter the delivery company');return}
  const typedLoc=$('loc').value.trim();
  const location=LOC?{lat:LOC.lat,lng:LOC.lng,address:typedLoc||LOC.address}:(typedLoc?{address:typedLoc}:undefined);
- const res=await api('entries','POST',{visitorName:$('vn').value,phone:$('ph').value,vehicleNo:$('vh').value,whomToMeet:$('wm').value,purpose:$('pu').value,photo:PHOTO||undefined,location});
+ const res=await api('entries','POST',{visitorName:$('vn').value,phone:$('ph').value,vehicleNo:$('vh').value,whomToMeet:$('wm').value,purpose:$('pu').value,entryType,company,photo:PHOTO||undefined,location});
  $('entryMsg').innerHTML=res.notifiedResident?`<span style="color:#2e7d32">🔔 Notification sent to <b>${esc(res.notifiedResident.name)}</b> (Flat ${esc(res.notifiedResident.flatNo)})</span>`:'<span style="color:#667">Entry saved (no resident account linked to this flat).</span>';
- ['vn','ph','vh','wm','pu'].forEach(i=>$(i).value='');clearPhoto();stopCamera();load();if(R=='admin')stats()}catch(e){alert(e.message)}}
+ ['vn','ph','vh','wm','pu','dcompOther'].forEach(i=>$(i).value='');$('etype').value='visitor';$('dcomp').value='';onTypeChange();onCompChange();clearPhoto();stopCamera();load();if(R=='admin')stats()}catch(e){alert(e.message)}}
 async function loadMyEntries(){
  if(R!=='resident')return;
  try{
@@ -297,15 +330,18 @@ async function loadMyEntries(){
   });
   const box=$('resAlerts');
   if(pend.length){
-   box.innerHTML=`<h3>🔔 Gate Approval Needed (${pend.length})</h3>`+pend.map(e=>`<div style="padding:8px 0;border-top:1px solid #ffe0b2;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+   box.innerHTML=`<h3>🔔 Gate Approval Needed (${pend.length})</h3>`+pend.map(e=>{
+    const isDeliv=e.entryType==='delivery';
+    const tag=isDeliv?`📦 Delivery${e.company?' • '+esc(e.company):''}`:'🧑 Visitor';
+    return `<div style="padding:8px 0;border-top:1px solid #ffe0b2;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     ${e.photo?`<img class="thumb" src="${e.photo}" onclick="showPhoto(this.src)">`:''}
-    <div style="flex:1;min-width:160px"><b>${esc(e.visitorName)}</b> ${e.phone?'• '+esc(e.phone):''}<br><small>${esc(e.purpose||'Visitor')} ${e.vehicleNo?'• '+esc(e.vehicleNo):''} • ${f(e.inTime)}</small></div>
+    <div style="flex:1;min-width:160px"><b>${esc(e.visitorName)}</b> <span class="badge" style="background:#e8eaf6;color:#1a237e">${tag}</span> ${e.phone?'• '+esc(e.phone):''}<br><small>${esc(e.purpose||'')} ${e.vehicleNo?'• '+esc(e.vehicleNo):''} • ${f(e.inTime)}</small></div>
     <div>
      <button type="button" class="s" style="background:#2e7d32" onclick="decideEntry('${e._id}','approved')">✅ Approve</button>
-     <button type="button" class="s" style="background:#4527a0" onclick="decideEntry('${e._id}','leave_at_gate')">📦 Leave at Gate</button>
+     ${isDeliv?`<button type="button" class="s" style="background:#4527a0" onclick="decideEntry('${e._id}','leave_at_gate')">📦 Leave at Gate</button>`:''}
      <button type="button" class="s r" onclick="decideEntry('${e._id}','denied')">❌ Deny</button>
     </div>
-   </div>`).join('');
+   </div>`;}).join('');
    box.classList.remove('hide');
   }else{box.classList.add('hide');box.innerHTML=''}
   $('resVisitsCard').classList.remove('hide');

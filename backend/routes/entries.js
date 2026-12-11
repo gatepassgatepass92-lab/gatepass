@@ -25,8 +25,11 @@ router.get('/', auth(), wrap(async (req, res) => {
   res.json(await Entry.find(f).sort({ inTime: -1 }).limit(500));
 }));
 router.post('/', auth(), wrap(async (req, res) => {
-  const { visitorName, phone, vehicleNo, whomToMeet, purpose, photo, location } = req.body;
+  const { visitorName, phone, vehicleNo, whomToMeet, purpose, photo, location, entryType, company } = req.body;
+  const type = entryType === 'delivery' ? 'delivery' : 'visitor';
+  const comp = type === 'delivery' ? (company || '').trim() : '';
   const entry = await Entry.create({ visitorName, phone, whomToMeet, purpose, photo, location,
+    entryType: type, company: comp,
     vehicleNo: (vehicleNo || '').toUpperCase().replace(/\s+/g, ''), guard: req.user.name,
     approvalStatus: 'pending' });
   const residents = await User.find({ role: 'resident' }).select('name flatNo phone');
@@ -38,6 +41,9 @@ router.put('/:id/decision', auth(['resident', 'admin']), wrap(async (req, res) =
   if (!['approved', 'leave_at_gate', 'denied'].includes(decision)) throw new Error('Invalid decision');
   const entry = await Entry.findById(req.params.id);
   if (!entry) return res.status(404).json({ error: 'Entry not found' });
+  if (decision === 'leave_at_gate' && entry.entryType !== 'delivery') {
+    throw new Error('Leave at gate is only available for delivery entries');
+  }
   if (req.user.role === 'resident' && normFlat(entry.whomToMeet) !== normFlat(req.user.flatNo)) {
     return res.status(403).json({ error: 'Not your flat' });
   }

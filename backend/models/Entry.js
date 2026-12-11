@@ -4,6 +4,8 @@ module.exports = mongoose.model('Entry', new mongoose.Schema({
   phone: String,
   vehicleNo: String,
   whomToMeet: { type: String, required: true },
+  entryType: { type: String, enum: ['visitor', 'delivery'], default: 'visitor' },
+  company: String,
   purpose: String,
   photo: String,
   location: {
