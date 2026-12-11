@@ -31,12 +31,16 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
 .pass-card{text-align:center;border:2px solid #1a237e}
 .pass-card img.qr{width:200px;height:200px;border:1px solid #ddd;border-radius:8px;margin:8px auto;display:block;background:#fff}
 .code-pill{display:inline-block;font-size:20px;font-weight:700;letter-spacing:2px;background:#e8eaf6;color:#1a237e;padding:6px 14px;border-radius:8px;margin:6px 0}
+.pw-wrap{position:relative}
+.pw-wrap input{padding-right:44px}
+.pw-eye{position:absolute;right:8px;top:50%;transform:translateY(-55%);background:transparent;color:#556;padding:4px 6px;margin:0;font-size:18px;line-height:1}
 </style></head><body>
 <header><img src="logo.jpg"><b>GatePass</b><span id="who"></span><button class="s b hide" id="lo" onclick="logout()">Logout</button></header>
 <main>
 <div id="passView" class="hide card pass-card"></div>
 <div id="login" class="card"><h3>Login</h3>
-<input id="u" placeholder="Username" autocapitalize="none"><input id="p" type="password" placeholder="Password">
+<input id="u" placeholder="Username" autocapitalize="none">
+<div class="pw-wrap"><input id="p" type="password" placeholder="Password"><button type="button" class="pw-eye" onclick="togglePw('p',this)" aria-label="Show password">👁</button></div>
 <button onclick="login()">Login</button></div>
 
 <div id="app" class="hide">
@@ -46,7 +50,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
  <div id="ent">
   <div id="gateVerify" class="card"><h3>Verify Resident Pass / QR</h3>
    <div class="loc-bar">
-    <input id="passCodeIn" placeholder="Enter Pass Code (e.g. GP-123456)" autocapitalize="characters">
+    <input id="passCodeIn" placeholder="Enter Pass Code (e.g. GP-...)" autocapitalize="characters">
     <button type="button" class="s" onclick="verifyPassCode()">Verify</button>
     <button type="button" class="s b" onclick="scanQR()">📷 Scan QR</button>
    </div>
@@ -271,7 +275,17 @@ async function stats(){const s=await api('stats');$('stats').innerHTML=`<div>Tod
 async function guards(){const g=await api('users?role=guard');$('glist').innerHTML=g.map(x=>`<div>${esc(x.name)} (${esc(x.username)}) <button class="s r" onclick="delG('${x._id}')">Remove</button></div>`).join('')||'No guards yet'}
 async function addGuard(){try{await api('users','POST',{name:$('gn').value,username:$('gu').value,password:$('gp').value,role:'guard'});['gn','gu','gp'].forEach(i=>$(i).value='');guards()}catch(e){alert(e.message)}}
 async function delG(id){if(confirm('Remove guard?')){await api('users/'+id,'DELETE');guards()}}
-async function residents(){const g=await api('users?role=resident');$('rlist').innerHTML=g.map(x=>`<div><b>${esc(x.name)}</b> — Flat ${esc(x.flatNo||'-')} (${esc(x.username)}${x.phone?', '+esc(x.phone):''}) <button class="s r" onclick="delR('${x._id}')">Remove</button></div>`).join('')||'No residents yet'}
+function togglePw(id,btn){
+ const el=$(id);
+ if(el.type==='password'){el.type='text';btn.textContent='🙈'}
+ else{el.type='password';btn.textContent='👁'}
+}
+async function residents(){const g=await api('users?role=resident');$('rlist').innerHTML=g.map(x=>`<div style="margin:6px 0"><b>${esc(x.name)}</b> — Flat ${esc(x.flatNo||'-')} (${esc(x.username)}${x.phone?', '+esc(x.phone):''}) <button class="s b" onclick="editR('${x._id}','${esc(x.flatNo||'')}','${esc(x.phone||'')}')">Edit Flat</button> <button class="s r" onclick="delR('${x._id}')">Remove</button></div>`).join('')||'No residents yet'}
+async function editR(id,curFlat,curPhone){
+ const flatNo=prompt('Enter new Flat / Unit no.:',curFlat);if(flatNo===null)return;
+ const phone=prompt('Enter Phone no.:',curPhone);if(phone===null)return;
+ await api('users/'+id,'PUT',{flatNo,phone});residents();
+}
 async function addResident(){try{await api('users','POST',{name:$('rn').value,flatNo:$('rf').value,phone:$('rp').value,username:$('ru').value,password:$('rpw').value,role:'resident'});['rn','rf','rp','ru','rpw'].forEach(i=>$(i).value='');residents()}catch(e){alert(e.message)}}
 async function delR(id){if(confirm('Remove resident?')){await api('users/'+id,'DELETE');residents()}}
 function buildPassCard(r){
@@ -280,16 +294,17 @@ function buildPassCard(r){
  const qrUrl=base+'/api/requests/qr/'+encodeURIComponent(r.passCode);
  const smsText=r.smsText||`GatePass for Flat ${r.flatNo}: Code ${r.passCode}. Show QR pass at gate: ${passUrl}`;
  const smsHref='sms:'+(r.phone||'')+'?body='+encodeURIComponent(smsText);
+ const smsStatus=r.smsStatus==='sent'?'Automatic SMS sent.':r.phone?'Automatic SMS unavailable; send it manually or share the QR.':'No visitor phone was provided; share the QR pass.';
  return `<h3>Visitor GatePass Ready</h3>
   <div class="code-pill">${esc(r.passCode)}</div>
   <div><b>${esc(r.visitorName)}</b> • Flat ${esc(r.flatNo)}</div>
   <img class="qr" src="${qrUrl}" alt="QR Code">
   <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px">
-   <a href="${smsHref}"><button type="button">📱 Send SMS</button></a>
-   <button type="button" class="b" onclick='sharePass(${JSON.stringify(smsText)},${JSON.stringify(passUrl)})'>📤 Share / Copy</button>
+   ${r.phone?`<a href="${esc(smsHref)}"><button type="button">📱 Send SMS</button></a>`:''}
+   <button type="button" class="b" data-text="${esc(smsText)}" data-url="${esc(passUrl)}" onclick="sharePass(this.dataset.text,this.dataset.url)">📤 Share / Copy</button>
    <a href="${qrUrl}" download="${esc(r.passCode)}.png"><button type="button" class="b">⬇ Download QR</button></a>
   </div>
-  ${r.smsStatus==='sent'?'<div style="color:#2e7d32;font-size:12px;margin-top:6px">Auto-SMS sent!</div>':''}`;
+  <div style="font-size:12px;margin-top:6px;color:${r.smsStatus==='sent'?'#2e7d32':'#667'}">${esc(smsStatus)}</div>`;
 }
 async function sharePass(text,url){
  if(navigator.share){try{await navigator.share({title:'GatePass',text,url});return}catch(_){}}

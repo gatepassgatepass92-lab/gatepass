@@ -27,6 +27,16 @@ router.post('/users', auth(['admin']), wrap(async (req, res) => {
   });
   res.json({ _id: u._id, name: u.name, username: u.username, role: u.role, flatNo: u.flatNo, phone: u.phone });
 }));
+router.put('/users/:id', auth(['admin']), wrap(async (req, res) => {
+  const { name, flatNo, phone } = req.body;
+  const upd = {};
+  if (name !== undefined) upd.name = name.trim();
+  if (flatNo !== undefined) upd.flatNo = flatNo.trim();
+  if (phone !== undefined) upd.phone = phone.trim();
+  const u = await User.findOneAndUpdate({ _id: req.params.id, role: { $in: ['guard', 'resident'] } }, upd, { new: true }).select('-password');
+  if (!u) return res.status(404).json({ error: 'User not found' });
+  res.json(u);
+}));
 router.delete('/users/:id', auth(['admin']), wrap(async (req, res) =>
   res.json(await User.findOneAndDelete({ _id: req.params.id, role: { $in: ['guard', 'resident'] } }))));
 module.exports = router;
