@@ -347,6 +347,7 @@ function syncBlockFlat(){
  $('wm').value=(b&&n)?(b+'-'+n):(b||n||'');
 }
 async function addEntry(){try{
+ if(!PHOTO&&CAM_STREAM&&$('camVideo').videoWidth){takePhoto()}
  const entryType=$('etype').value;
  const company=entryType==='delivery'?($('dcomp').value==='Other'?$('dcompOther').value.trim():$('dcomp').value):'';
  if(entryType==='delivery'&&!company){alert('Please select or enter the delivery company');return}
@@ -381,8 +382,8 @@ async function loadMyEntries(){
    box.innerHTML=`<h3>🔔 Gate Approval Needed (${pend.length})</h3>`+pend.map(e=>{
     const isDeliv=e.entryType==='delivery';
     const tag=isDeliv?`📦 Delivery${e.company?' • '+esc(e.company):''}`:'🧑 Visitor';
-    return `<div style="padding:8px 0;border-top:1px solid #ffe0b2;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-    ${e.photo?`<img class="thumb" src="${e.photo}" onclick="showPhoto(this.src)">`:''}
+    return `<div style="padding:10px 0;border-top:1px solid #ffe0b2;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    ${e.photo?`<img src="${e.photo}" onclick="showPhoto(this.src)" title="Tap to zoom" style="width:96px;height:96px;object-fit:cover;border-radius:10px;border:2px solid #f57c00;cursor:pointer">`:'<div style="width:96px;height:96px;border-radius:10px;background:#fff3e0;display:flex;align-items:center;justify-content:center;font-size:12px;color:#886">No photo</div>'}
     <div style="flex:1;min-width:160px"><b>${esc(e.visitorName)}</b> <span class="badge" style="background:#e8eaf6;color:#1a237e">${tag}</span> ${e.phone?'• '+esc(e.phone):''}<br><small>${esc(e.purpose||'')} ${e.vehicleNo?'• '+esc(e.vehicleNo):''} • ${f(e.inTime)}</small></div>
     <div>
      <button type="button" class="s" style="background:#2e7d32" onclick="decideEntry('${e._id}','approved')">✅ Approve</button>
