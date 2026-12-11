@@ -201,7 +201,7 @@ function start(){
  $('adminTabs').classList.toggle('hide',!a);
  $('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);
  if(res){
-  tab('req');if(F)$('rfl').value=F;
+  tab('req');if(F){$('rfl').value=F;$('rfl').readOnly=true;$('rfl').style.background='#eef0f7';$('rfl').style.color='#4a4e6d'}
   if('Notification' in window&&Notification.permission==='default'){Notification.requestPermission().catch(()=>{})}
   loadRequests();loadMyEntries();
   if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{loadMyEntries();loadRequests()},5000);

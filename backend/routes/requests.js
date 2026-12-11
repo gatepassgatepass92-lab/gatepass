@@ -63,7 +63,7 @@ router.get('/', auth(), wrap(async (req, res) => {
 router.post('/', auth(['resident', 'admin']), wrap(async (req, res) => {
   const { visitorName, phone, vehicleNo, purpose, flatNo, expectedAt } = req.body;
   if (!(visitorName || '').trim()) throw new Error('Visitor name is required');
-  const unit = (flatNo || req.user.flatNo || '').trim();
+  const unit = (req.user.role === 'resident' ? req.user.flatNo : (flatNo || req.user.flatNo || '')).trim();
   if (!unit) throw new Error('Flat / Unit no. is required');
   const visitAt = expectedAt ? new Date(expectedAt) : new Date();
   if (Number.isNaN(visitAt.getTime())) throw new Error('Expected date and time is invalid');
