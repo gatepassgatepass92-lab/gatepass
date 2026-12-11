@@ -37,6 +37,11 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
 .pw-wrap{position:relative}
 .pw-wrap input{padding-right:44px}
 .pw-eye{position:absolute;right:8px;top:50%;transform:translateY(-55%);background:transparent;color:#556;padding:4px 6px;margin:0;font-size:18px;line-height:1}
+.co-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin:4px 0 10px}
+.co-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:1.5px solid #ccd;border-radius:10px;background:#fff;color:#1a1f36;font-size:11px;font-weight:600;margin:0;text-align:center}
+.co-btn.active{border-color:#f57c00;background:#fff3e0;color:#e65100}
+.co-btn img{width:28px;height:28px;border-radius:6px;object-fit:contain;background:#fff}
+.co-logo{width:18px;height:18px;border-radius:4px;object-fit:contain;vertical-align:middle;margin-right:4px;background:#fff}
 </style></head><body>
 <header><img src="logo.jpg"><b>GatePass</b><span id="who"></span><button class="s b hide" id="lo" onclick="logout()">Logout</button></header>
 <main>
@@ -68,6 +73,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
      <option value="delivery">📦 Delivery</option>
     </select>
     <div id="delivBox" class="hide">
+     <div id="coGrid" class="co-grid"></div>
      <select id="dcomp" onchange="onCompChange()">
       <option value="">Select Delivery Company *</option>
       <option>DTDC</option>
@@ -309,19 +315,54 @@ async function load(){try{E=await api('entries?q='+encodeURIComponent($('q').val
   const locHtml=e.location&&e.location.lat!=null?`<a href="https://maps.google.com/?q=${e.location.lat},${e.location.lng}" target="_blank" rel="noopener">${locText}</a>`:locText;
   const st=e.approvalStatus||'pending';
   const stLabel={pending:'⏳ Waiting Resident',approved:'✅ Approved',leave_at_gate:'📦 Leave at Gate',denied:'❌ Denied'}[st]||st;
-  const typeTag=e.entryType==='delivery'?`📦 Delivery${e.company?' ('+esc(e.company)+')':''}`:'🧑 Visitor';
+  const typeTag=e.entryType==='delivery'?`${companyLogoHtml(e.company)||'📦 '}Delivery${e.company?' ('+esc(e.company)+')':''}`:'🧑 Visitor';
   return `<tr><td>${img}<span>${esc(e.visitorName)}<br><small>${typeTag}${e.phone?' • '+esc(e.phone):''}</small></span></td><td>${esc(e.vehicleNo||'-')}</td><td>${esc(e.whomToMeet)}<br><small>${esc(e.purpose||'')}</small><br><span class="badge b-${esc(st)}">${esc(stLabel)}</span></td><td><small>${locHtml}</small></td><td>${f(e.inTime)}</td>
  <td>${e.outTime?f(e.outTime):`<span class="in">Inside</span> <button class="s" onclick="out('${e._id}')">Mark Out</button>`}</td>
  <td>${R=='admin'?`<button class="s r" onclick="del('${e._id}')">X</button>`:''}</td></tr>`;
  }).join('')||'<tr><td colspan=7>No entries</td></tr>'}catch(e){alert(e.message)}}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const DELIVERY_DOMAINS={
+ 'DTDC':'dtdc.in',
+ 'Blue Dart':'bluedart.com',
+ 'Professional Courier':'tpcindia.com',
+ 'Amazon':'amazon.in',
+ 'Flipkart':'flipkart.com',
+ 'Delhivery':'delhivery.com',
+ 'Swiggy':'swiggy.com',
+ 'Zomato':'zomato.com',
+ 'Blinkit':'blinkit.com',
+ 'Zepto':'zeptonow.com'
+};
+function companyLogoUrl(name){
+ const d=DELIVERY_DOMAINS[name];
+ return d?`https://www.google.com/s2/favicons?domain=${d}&sz=128`:'';
+}
+function companyLogoHtml(name){
+ const u=companyLogoUrl(name);
+ return u?`<img class="co-logo" src="${u}" alt="${esc(name)}" onerror="this.style.display='none'">`:'';
+}
+function renderCompanyGrid(){
+ const g=$('coGrid');if(!g)return;
+ const cur=$('dcomp').value;
+ const names=[...Object.keys(DELIVERY_DOMAINS),'Other'];
+ g.innerHTML=names.map(n=>{
+  const u=companyLogoUrl(n);
+  const icon=u?`<img src="${u}" alt="${esc(n)}" onerror="this.style.display='none'">`:'<span style="font-size:22px;line-height:28px">📦</span>';
+  return `<button type="button" class="co-btn${cur===n?' active':''}" onclick="pickCompany(${JSON.stringify(n).replace(/"/g,'&quot;')})">${icon}<span>${esc(n)}</span></button>`;
+ }).join('');
+}
+function pickCompany(n){
+ $('dcomp').value=n;onCompChange();renderCompanyGrid();
+}
 function onTypeChange(){
  const d=$('etype').value==='delivery';
  $('delivBox').classList.toggle('hide',!d);
+ if(d)renderCompanyGrid();
  $('vn').placeholder=d?'Delivery person name *':'Visitor name *';
 }
 function onCompChange(){
  $('dcompOther').classList.toggle('hide',$('dcomp').value!=='Other');
+ renderCompanyGrid();
 }
 async function initFlatDropdowns(){
  const fno=$('fno');
@@ -382,7 +423,7 @@ async function loadMyEntries(){
   if(pend.length){
    box.innerHTML=`<h3>🔔 Gate Approval Needed (${pend.length})</h3>`+pend.map(e=>{
     const isDeliv=e.entryType==='delivery';
-    const tag=isDeliv?`📦 Delivery${e.company?' • '+esc(e.company):''}`:'🧑 Visitor';
+    const tag=isDeliv?`${companyLogoHtml(e.company)||'📦 '}Delivery${e.company?' • '+esc(e.company):''}`:'🧑 Visitor';
     return `<div style="padding:10px 0;border-top:1px solid #ffe0b2;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
     ${e.photo?`<img src="${e.photo}" onclick="showPhoto(this.src)" title="Tap to zoom" style="width:96px;height:96px;object-fit:cover;border-radius:10px;border:2px solid #f57c00;cursor:pointer">`:'<div style="width:96px;height:96px;border-radius:10px;background:#fff3e0;display:flex;align-items:center;justify-content:center;font-size:12px;color:#886">No photo</div>'}
     <div style="flex:1;min-width:160px"><b>${esc(e.visitorName)}</b> <span class="badge" style="background:#e8eaf6;color:#1a237e">${tag}</span> ${e.phone?'• '+esc(e.phone):''}<br><small>${esc(e.purpose||'')} ${e.vehicleNo?'• '+esc(e.vehicleNo):''} • ${f(e.inTime)}</small></div>
@@ -398,7 +439,7 @@ async function loadMyEntries(){
   $('resVisits').innerHTML=list.map(e=>{
    const st=e.approvalStatus||'pending';
    const stLabel={pending:'⏳ Pending',approved:'✅ Approved',leave_at_gate:'📦 Leave at Gate',denied:'❌ Denied'}[st]||st;
-   return `<tr><td>${e.photo?`<img class="thumb" src="${e.photo}" onclick="showPhoto(this.src)">`:''}<b>${esc(e.visitorName)}</b><br><small>${esc(e.phone||'')}</small></td><td>${esc(e.purpose||'-')}</td><td>${f(e.inTime)}</td><td><span class="badge b-${esc(st)}">${esc(stLabel)}</span></td></tr>`;
+   return `<tr><td>${e.photo?`<img class="thumb" src="${e.photo}" onclick="showPhoto(this.src)">`:''}<b>${esc(e.visitorName)}</b><br><small>${e.entryType==='delivery'?companyLogoHtml(e.company)+esc(e.company||'Delivery')+' • ':''}${esc(e.phone||'')}</small></td><td>${esc(e.purpose||'-')}</td><td>${f(e.inTime)}</td><td><span class="badge b-${esc(st)}">${esc(stLabel)}</span></td></tr>`;
   }).join('')||'<tr><td colspan=4>No gate visits yet</td></tr>';
  }catch(_){}
 }
