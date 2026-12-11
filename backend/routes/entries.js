@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const Entry = require('../models/Entry');
+const Request = require('../models/Request');
 const { auth, wrap } = require('../middleware/auth');
 
 // Guard sees only today's entries; admin sees all (with date filter)
@@ -17,8 +18,11 @@ router.post('/', auth(), wrap(async (req, res) => {
   res.json(await Entry.create({ visitorName, phone, whomToMeet, purpose, photo, location,
     vehicleNo: (vehicleNo || '').toUpperCase().replace(/\s+/g, ''), guard: req.user.name }));
 }));
-router.put('/:id/out', auth(), wrap(async (req, res) =>
-  res.json(await Entry.findByIdAndUpdate(req.params.id, { outTime: new Date() }, { new: true }))));
+router.put('/:id/out', auth(), wrap(async (req, res) => {
+  const entry = await Entry.findByIdAndUpdate(req.params.id, { outTime: new Date() }, { new: true });
+  if (entry) await Request.findOneAndUpdate({ entryId: entry._id }, { status: 'checked_out' });
+  res.json(entry);
+}));
 router.delete('/:id', auth(['admin']), wrap(async (req, res) =>
   res.json(await Entry.findByIdAndDelete(req.params.id))));
 module.exports = router;

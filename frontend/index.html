@@ -25,18 +25,36 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
 #modal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:99;padding:16px}
 #modal.hide{display:none}
 #modal img{max-width:95vw;max-height:85vh;border-radius:10px;background:#fff}
+.badge{display:inline-block;padding:2px 8px;border-radius:12px;font-size:12px;font-weight:600}
+.b-pending{background:#fff3e0;color:#e65100}.b-checked_in{background:#e8f5e9;color:#2e7d32}
+.b-checked_out{background:#e3f2fd;color:#1565c0}.b-cancelled{background:#ffebee;color:#c62828}
+.pass-card{text-align:center;border:2px solid #1a237e}
+.pass-card img.qr{width:200px;height:200px;border:1px solid #ddd;border-radius:8px;margin:8px auto;display:block;background:#fff}
+.code-pill{display:inline-block;font-size:20px;font-weight:700;letter-spacing:2px;background:#e8eaf6;color:#1a237e;padding:6px 14px;border-radius:8px;margin:6px 0}
 </style></head><body>
 <header><img src="logo.jpg"><b>GatePass</b><span id="who"></span><button class="s b hide" id="lo" onclick="logout()">Logout</button></header>
 <main>
+<div id="passView" class="hide card pass-card"></div>
 <div id="login" class="card"><h3>Login</h3>
 <input id="u" placeholder="Username" autocapitalize="none"><input id="p" type="password" placeholder="Password">
 <button onclick="login()">Login</button></div>
 
 <div id="app" class="hide">
- <div id="adminTabs" class="hide card"><button onclick="tab('ent')">Entries</button><button class="b" onclick="tab('gd')">Guards</button>
+ <div id="adminTabs" class="hide card"><button onclick="tab('ent')">Entries</button><button class="b" onclick="tab('req')">Requests</button><button class="b" onclick="tab('gd')">Guards</button><button class="b" onclick="tab('res')">Residents</button>
   <div class="row" id="stats"></div></div>
 
  <div id="ent">
+  <div id="gateVerify" class="card"><h3>Verify Resident Pass / QR</h3>
+   <div class="loc-bar">
+    <input id="passCodeIn" placeholder="Enter Pass Code (e.g. GP-123456)" autocapitalize="characters">
+    <button type="button" class="s" onclick="verifyPassCode()">Verify</button>
+    <button type="button" class="s b" onclick="scanQR()">📷 Scan QR</button>
+   </div>
+   <video id="qrVideo" autoplay playsinline muted style="display:none;max-width:100%;max-height:220px;border-radius:8px;margin:6px 0"></video>
+   <button type="button" class="s r hide" id="qrStopBtn" onclick="stopQR()">Stop Scanner</button>
+   <div id="verifyResult"></div>
+   <div id="pendingPasses" style="margin-top:8px"></div>
+  </div>
   <div id="form" class="card"><h3>New Entry</h3>
    <input id="vn" placeholder="Visitor name *"><input id="ph" type="tel" placeholder="Phone number">
    <input id="vh" placeholder="Vehicle no. (e.g. KA01AB1234)"><input id="wm" placeholder="Whom to meet / Flat no. *">
@@ -73,20 +91,57 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
   <input id="gn" placeholder="Guard name"><input id="gu" placeholder="Username" autocapitalize="none"><input id="gp" placeholder="Password">
   <button onclick="addGuard()">Create Guard</button></div>
   <div class="card"><h3>Guards</h3><div id="glist"></div></div></div>
+
+ <div id="res" class="hide"><div class="card"><h3>Add Resident</h3>
+  <input id="rn" placeholder="Resident name *"><input id="rf" placeholder="Flat / Unit no. (e.g. A-101) *">
+  <input id="rp" type="tel" placeholder="Phone number"><input id="ru" placeholder="Username *" autocapitalize="none"><input id="rpw" placeholder="Password (min 4) *">
+  <button onclick="addResident()">Create Resident</button></div>
+  <div class="card"><h3>Residents</h3><div id="rlist"></div></div></div>
+
+ <div id="req" class="hide">
+  <div class="card"><h3>Raise Visitor Pass Request</h3>
+   <input id="rvn" placeholder="Visitor name *">
+   <input id="rph" type="tel" placeholder="Visitor phone (for SMS)">
+   <input id="rvh" placeholder="Vehicle no. (optional)">
+   <input id="rfl" placeholder="Flat / Unit no. *">
+   <input id="rpu" placeholder="Purpose (guest, delivery, service...)">
+   <label style="font-size:12px;color:#556">Expected date &amp; time (optional)</label>
+   <input id="rexp" type="datetime-local">
+   <button onclick="raiseRequest()">Generate QR &amp; SMS Pass</button>
+  </div>
+  <div id="passCard" class="hide card pass-card"></div>
+  <div class="card"><h3>Visitor Requests</h3>
+   <div class="t"><table><thead><tr><th>Pass</th><th>Visitor</th><th>Flat</th><th>Status</th><th>Actions</th></tr></thead><tbody id="reqRows"></tbody></table></div>
+  </div>
+ </div>
 </div></main>
 <div id="modal" class="hide" onclick="this.classList.add('hide')"><img id="modalImg" alt="Visitor photo"></div>
 <script src="config.js"></script><script>const API=window.API_URL||'';
-let T=localStorage.t,R=localStorage.r,N=localStorage.n,E=[],PHOTO='',LOC=null,CAM_STREAM=null;
+let T=localStorage.t,R=localStorage.r,N=localStorage.n,F=localStorage.f||'',E=[],REQS=[],PHOTO='',LOC=null,CAM_STREAM=null,QR_STREAM=null,QR_TIMER=null;
 const $=i=>document.getElementById(i),f=t=>t?new Date(t).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}):'-';
 async function api(p,m='GET',b){const r=await fetch(API+'/api/'+p,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:b?JSON.stringify(b):undefined});
  const j=await r.json();if(r.status==401&&T){logout();}if(!r.ok)throw new Error(j.error||'Error');return j}
 async function login(){try{const j=await fetch(API+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('u').value,password:$('p').value})}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error);return j});
- T=localStorage.t=j.token;R=localStorage.r=j.role;N=localStorage.n=j.name;start()}catch(e){alert(e.message)}}
-function logout(){stopCamera();localStorage.clear();location.reload()}
-function start(){if(!T)return;$('login').classList.add('hide');$('app').classList.remove('hide');$('lo').classList.remove('hide');$('who').textContent=N+' ('+R+')';
- const a=R=='admin';$('adminTabs').classList.toggle('hide',!a);$('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);$('form').classList.toggle('hide',a&&false);
- detectLocation(false);load();if(a){stats();guards()}}
-function tab(t){$('ent').classList.toggle('hide',t!='ent');$('gd').classList.toggle('hide',t!='gd')}
+ T=localStorage.t=j.token;R=localStorage.r=j.role;N=localStorage.n=j.name;F=localStorage.f=j.flatNo||'';start()}catch(e){alert(e.message)}}
+function logout(){stopCamera();stopQR();localStorage.clear();location.reload()}
+function start(){
+ const qp=new URLSearchParams(location.search).get('pass');
+ if(qp){showPublicPass(qp);return}
+ if(!T)return;
+ $('login').classList.add('hide');$('app').classList.remove('hide');$('lo').classList.remove('hide');
+ $('who').textContent=N+' ('+R+(F?', '+F:'')+')';
+ const a=R=='admin',res=R=='resident';
+ $('adminTabs').classList.toggle('hide',!a);
+ $('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);
+ if(res){
+  tab('req');if(F)$('rfl').value=F;loadRequests();
+ }else{
+  tab('ent');$('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);
+  detectLocation(false);load();loadRequests();
+  if(a){stats();guards();residents()}
+ }
+}
+function tab(t){['ent','req','gd','res'].forEach(id=>$(id).classList.toggle('hide',id!=t))}
 function onLocInput(){
  const v=$('loc').value;
  const m=v.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||v.match(/[?&](?:q|ll)=(-?\d+\.\d+),(-?\d+\.\d+)/);
@@ -213,9 +268,105 @@ async function addEntry(){try{
 async function out(id){await api('entries/'+id+'/out','PUT');load();if(R=='admin')stats()}
 async function del(id){if(confirm('Delete this entry?')){await api('entries/'+id,'DELETE');load();stats()}}
 async function stats(){const s=await api('stats');$('stats').innerHTML=`<div>Today<div class=stat>${s.today}</div></div><div>Inside now<div class=stat>${s.inside}</div></div><div>Total<div class=stat>${s.total}</div></div>`}
-async function guards(){const g=await api('users');$('glist').innerHTML=g.map(x=>`<div>${esc(x.name)} (${esc(x.username)}) <button class="s r" onclick="delG('${x._id}')">Remove</button></div>`).join('')||'No guards yet'}
-async function addGuard(){try{await api('users','POST',{name:$('gn').value,username:$('gu').value,password:$('gp').value});['gn','gu','gp'].forEach(i=>$(i).value='');guards()}catch(e){alert(e.message)}}
+async function guards(){const g=await api('users?role=guard');$('glist').innerHTML=g.map(x=>`<div>${esc(x.name)} (${esc(x.username)}) <button class="s r" onclick="delG('${x._id}')">Remove</button></div>`).join('')||'No guards yet'}
+async function addGuard(){try{await api('users','POST',{name:$('gn').value,username:$('gu').value,password:$('gp').value,role:'guard'});['gn','gu','gp'].forEach(i=>$(i).value='');guards()}catch(e){alert(e.message)}}
 async function delG(id){if(confirm('Remove guard?')){await api('users/'+id,'DELETE');guards()}}
+async function residents(){const g=await api('users?role=resident');$('rlist').innerHTML=g.map(x=>`<div><b>${esc(x.name)}</b> — Flat ${esc(x.flatNo||'-')} (${esc(x.username)}${x.phone?', '+esc(x.phone):''}) <button class="s r" onclick="delR('${x._id}')">Remove</button></div>`).join('')||'No residents yet'}
+async function addResident(){try{await api('users','POST',{name:$('rn').value,flatNo:$('rf').value,phone:$('rp').value,username:$('ru').value,password:$('rpw').value,role:'resident'});['rn','rf','rp','ru','rpw'].forEach(i=>$(i).value='');residents()}catch(e){alert(e.message)}}
+async function delR(id){if(confirm('Remove resident?')){await api('users/'+id,'DELETE');residents()}}
+function buildPassCard(r){
+ const base=(API||location.origin);
+ const passUrl=r.passUrl||(location.origin+'/?pass='+encodeURIComponent(r.passCode));
+ const qrUrl=base+'/api/requests/qr/'+encodeURIComponent(r.passCode);
+ const smsText=r.smsText||`GatePass for Flat ${r.flatNo}: Code ${r.passCode}. Show QR pass at gate: ${passUrl}`;
+ const smsHref='sms:'+(r.phone||'')+'?body='+encodeURIComponent(smsText);
+ return `<h3>Visitor GatePass Ready</h3>
+  <div class="code-pill">${esc(r.passCode)}</div>
+  <div><b>${esc(r.visitorName)}</b> • Flat ${esc(r.flatNo)}</div>
+  <img class="qr" src="${qrUrl}" alt="QR Code">
+  <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px">
+   <a href="${smsHref}"><button type="button">📱 Send SMS</button></a>
+   <button type="button" class="b" onclick='sharePass(${JSON.stringify(smsText)},${JSON.stringify(passUrl)})'>📤 Share / Copy</button>
+   <a href="${qrUrl}" download="${esc(r.passCode)}.png"><button type="button" class="b">⬇ Download QR</button></a>
+  </div>
+  ${r.smsStatus==='sent'?'<div style="color:#2e7d32;font-size:12px;margin-top:6px">Auto-SMS sent!</div>':''}`;
+}
+async function sharePass(text,url){
+ if(navigator.share){try{await navigator.share({title:'GatePass',text,url});return}catch(_){}}
+ try{await navigator.clipboard.writeText(text);alert('Pass link & code copied! Paste in SMS or WhatsApp.');}
+ catch(_){prompt('Copy this pass message:',text)}
+}
+async function raiseRequest(){try{
+ const r=await api('requests','POST',{visitorName:$('rvn').value,phone:$('rph').value,vehicleNo:$('rvh').value,flatNo:$('rfl').value,purpose:$('rpu').value,expectedAt:$('rexp').value||undefined});
+ ['rvn','rph','rvh','rpu','rexp'].forEach(i=>$(i).value='');
+ $('passCard').innerHTML=buildPassCard(r);$('passCard').classList.remove('hide');
+ loadRequests();
+}catch(e){alert(e.message)}}
+async function loadRequests(){try{
+ REQS=await api('requests');
+ const pending=REQS.filter(x=>x.status==='pending');
+ if($('pendingPasses')){
+  $('pendingPasses').innerHTML=pending.length?('<b>Pending Resident Passes ('+pending.length+'):</b>'+pending.slice(0,8).map(r=>`<div style="padding:6px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:8px"><span><b>${esc(r.passCode)}</b> — ${esc(r.visitorName)} (Flat ${esc(r.flatNo)})</span><button type="button" class="s" onclick="admitPass('${r._id}')">Admit</button></div>`).join('')):'<small style="color:#667">No pending resident passes</small>';
+ }
+ if($('reqRows')){
+  $('reqRows').innerHTML=REQS.map(r=>`<tr><td><b>${esc(r.passCode)}</b><br><small>${f(r.expectedAt)}</small></td><td>${esc(r.visitorName)}<br><small>${esc(r.phone||'')}</small></td><td>${esc(r.flatNo)}</td><td><span class="badge b-${r.status}">${esc(r.status)}</span></td><td><button type="button" class="s b" onclick="viewReq('${r._id}')">QR / SMS</button>${r.status==='pending'?`<button type="button" class="s r" onclick="cancelReq('${r._id}')">Cancel</button>`:''}</td></tr>`).join('')||'<tr><td colspan=5>No requests yet</td></tr>';
+ }
+}catch(_){}}
+function viewReq(id){
+ const r=REQS.find(x=>x._id===id);if(!r)return;
+ $('passCard').innerHTML=buildPassCard(r);$('passCard').classList.remove('hide');
+ $('passCard').scrollIntoView({behavior:'smooth'});
+}
+async function cancelReq(id){if(confirm('Cancel this pass?')){await api('requests/'+id+'/cancel','PUT');loadRequests()}}
+async function verifyPassCode(){
+ const code=$('passCodeIn').value.trim().toUpperCase();if(!code)return;
+ try{
+  const r=await api('requests/code/'+encodeURIComponent(code));
+  $('verifyResult').innerHTML=`<div class="card" style="background:#f8f9ff;margin:8px 0"><b>${esc(r.passCode)}</b> — ${esc(r.visitorName)} (Flat ${esc(r.flatNo)}) • <span class="badge b-${r.status}">${esc(r.status)}</span> ${r.status==='pending'?`<button type="button" class="s" onclick="admitPass('${r._id}')">Admit Visitor</button>`:''}</div>`;
+ }catch(e){$('verifyResult').innerHTML=`<div style="color:#c62828;font-size:13px;margin:6px 0">${esc(e.message)}</div>`}
+}
+async function admitPass(id){try{
+ const typedLoc=$('loc')?$('loc').value.trim():'';
+ const location=LOC?{lat:LOC.lat,lng:LOC.lng,address:typedLoc||LOC.address}:(typedLoc?{address:typedLoc}:undefined);
+ await api('requests/'+id+'/checkin','POST',{photo:PHOTO||undefined,location});
+ $('verifyResult').innerHTML='<div style="color:#2e7d32;font-weight:600;margin:6px 0">Visitor admitted!</div>';
+ $('passCodeIn').value='';clearPhoto();load();loadRequests();if(R=='admin')stats();
+}catch(e){alert(e.message)}}
+async function scanQR(){
+ if(!('BarcodeDetector' in window)){alert('Live QR scanner not supported in this browser — enter the Pass Code manually.');return}
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){alert('Camera unavailable — enter the Pass Code manually.');return}
+ try{
+  stopQR();
+  QR_STREAM=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  const v=$('qrVideo');v.srcObject=QR_STREAM;v.style.display='block';$('qrStopBtn').classList.remove('hide');
+  const det=new BarcodeDetector({formats:['qr_code']});
+  QR_TIMER=setInterval(async()=>{
+   if(v.readyState<2)return;
+   try{const codes=await det.detect(v);if(codes.length){$('passCodeIn').value=codes[0].rawValue;stopQR();verifyPassCode()}}catch(_){}
+  },400);
+ }catch(e){alert('Camera error: '+e.message)}
+}
+function stopQR(){
+ if(QR_TIMER){clearInterval(QR_TIMER);QR_TIMER=null}
+ if(QR_STREAM){QR_STREAM.getTracks().forEach(t=>t.stop());QR_STREAM=null}
+ const v=$('qrVideo');if(v){v.srcObject=null;v.style.display='none'}
+ const b=$('qrStopBtn');if(b)b.classList.add('hide');
+}
+async function showPublicPass(code){
+ $('login').classList.add('hide');$('passView').classList.remove('hide');
+ try{
+  const r=await fetch((API||'')+'/api/requests/pass/'+encodeURIComponent(code)).then(async x=>{const j=await x.json();if(!x.ok)throw new Error(j.error);return j});
+  const qrUrl=(API||'')+'/api/requests/qr/'+encodeURIComponent(r.passCode);
+  $('passView').innerHTML=`<h3>GatePass Visitor Pass</h3>
+   <div class="code-pill">${esc(r.passCode)}</div>
+   <div><b>${esc(r.visitorName)}</b></div>
+   <div>Flat / Unit: <b>${esc(r.flatNo)}</b> ${r.residentName?'(Host: '+esc(r.residentName)+')':''}</div>
+   <div>${r.purpose?esc(r.purpose):''} ${r.vehicleNo?'• '+esc(r.vehicleNo):''}</div>
+   <div style="margin:6px 0"><span class="badge b-${r.status}">${esc(r.status)}</span></div>
+   <img class="qr" src="${qrUrl}" alt="Visitor QR">
+   <small style="color:#556">Show this QR code or Pass Code to the security guard at the gate.</small>`;
+ }catch(e){$('passView').innerHTML=`<h3>Pass Not Found</h3><p>${esc(e.message)}</p>`}
+}
 function csv(){const h='Visitor,Phone,Vehicle,Whom to meet,Purpose,Location,Guard,In,Out\n';const c=v=>'"'+String(v||'').replace(/"/g,'""')+'"';
  const b=new Blob([h+E.map(e=>[e.visitorName,e.phone,e.vehicleNo,e.whomToMeet,e.purpose,e.location&&e.location.address,e.guard,f(e.inTime),f(e.outTime)].map(c).join(',')).join('\n')],{type:'text/csv'});
  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='gatepass.csv';a.click()}
