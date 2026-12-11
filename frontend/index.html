@@ -1,11 +1,12 @@
 <!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>GatePass</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>GatePass</title>
 <style>
-body{font-family:system-ui,sans-serif;margin:0;background:#f3f5fa;color:#1a1f36}
-header{background:#1a237e;color:#fff;padding:8px 14px;display:flex;align-items:center;gap:10px}
-header img{height:38px;background:#fff;border-radius:6px}header b{flex:1}
-main{max-width:900px;margin:auto;padding:14px}
-.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:14px;box-shadow:0 1px 4px #0002}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0;width:100%;overflow-x:hidden;touch-action:manipulation;font-family:system-ui,sans-serif;background:#f3f5fa;color:#1a1f36}
+header{background:#1a237e;color:#fff;padding:10px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header img{height:34px;background:#fff;border-radius:6px;flex-shrink:0}header b{flex:1;min-width:80px;font-size:17px}#who{font-size:12px;opacity:.95}
+main{max-width:900px;width:100%;margin:auto;padding:10px}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #0002;max-width:100%;overflow:hidden}
 input,select{width:100%;padding:10px;margin:4px 0 10px;border:1px solid #ccd;border-radius:8px;font-size:16px;box-sizing:border-box;background:#fff}
 button{background:#f57c00;color:#fff;border:0;padding:10px 16px;border-radius:8px;font-size:15px;cursor:pointer;margin:2px}
 .b{background:#1a237e}.r{background:#c62828}.s{padding:5px 9px;font-size:13px}
@@ -32,7 +33,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
 .alert-card{border:2px solid #f57c00;background:#fff8e1}
 .pass-card{text-align:center;border:2px solid #1a237e}
 .pass-card img.qr{width:200px;height:200px;border:1px solid #ddd;border-radius:8px;margin:8px auto;display:block;background:#fff}
-.code-pill{display:inline-block;font-size:20px;font-weight:700;letter-spacing:2px;background:#e8eaf6;color:#1a237e;padding:6px 14px;border-radius:8px;margin:6px 0}
+.code-pill{display:inline-block;max-width:100%;word-break:break-all;overflow-wrap:anywhere;font-size:15px;font-weight:700;letter-spacing:1px;background:#e8eaf6;color:#1a237e;padding:8px 12px;border-radius:8px;margin:6px 0}
 .pw-wrap{position:relative}
 .pw-wrap input{padding-right:44px}
 .pw-eye{position:absolute;right:8px;top:50%;transform:translateY(-55%);background:transparent;color:#556;padding:4px 6px;margin:0;font-size:18px;line-height:1}
