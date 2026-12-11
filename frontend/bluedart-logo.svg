@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="22" fill="#003399"/>
+  <path d="M18 44h62l16 14-16 14H18z" fill="#00a8e8"/>
+  <path d="M84 40l26 18-26 18v-11H64V51h20z" fill="#8cc63f"/>
+  <text x="64" y="102" font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="22" fill="#ffffff" text-anchor="middle" letter-spacing="0.5">BLUE DART</text>
+</svg>
