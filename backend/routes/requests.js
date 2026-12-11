@@ -6,7 +6,7 @@ const Entry = require('../models/Entry');
 const { auth, wrap } = require('../middleware/auth');
 
 function makePassCode() {
-  return 'GP-' + crypto.randomInt(100000, 999999);
+  return 'GP-' + crypto.randomBytes(16).toString('hex').toUpperCase();
 }
 
 async function sendAutoSms(phone, message) {
@@ -65,11 +65,12 @@ router.post('/', auth(['resident', 'admin']), wrap(async (req, res) => {
   if (!(visitorName || '').trim()) throw new Error('Visitor name is required');
   const unit = (flatNo || req.user.flatNo || '').trim();
   if (!unit) throw new Error('Flat / Unit no. is required');
+  const visitAt = expectedAt ? new Date(expectedAt) : new Date();
+  if (Number.isNaN(visitAt.getTime())) throw new Error('Expected date and time is invalid');
 
-  let passCode = makePassCode();
-  while (await Request.findOne({ passCode })) passCode = makePassCode();
+  const passCode = makePassCode();
 
-  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const baseUrl = (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
   const passUrl = `${baseUrl}/?pass=${encodeURIComponent(passCode)}`;
   const smsText = `GatePass for Flat ${unit}: Code ${passCode}. Show QR pass at gate: ${passUrl}`;
   const smsStatus = await sendAutoSms((phone || '').trim(), smsText);
@@ -83,7 +84,7 @@ router.post('/', auth(['resident', 'admin']), wrap(async (req, res) => {
     flatNo: unit,
     residentId: req.user.id,
     residentName: req.user.name,
-    expectedAt: expectedAt ? new Date(expectedAt) : new Date(),
+    expectedAt: visitAt,
     smsStatus
   });
   res.json({ ...created.toObject(), passUrl, smsText });
@@ -98,35 +99,58 @@ router.get('/code/:code', auth(['guard', 'admin']), wrap(async (req, res) => {
 
 // Guard / Admin checks in a pre-approved resident request
 router.post('/:id/checkin', auth(['guard', 'admin']), wrap(async (req, res) => {
-  const r = await Request.findById(req.params.id);
-  if (!r) return res.status(404).json({ error: 'Request not found' });
-  if (r.status === 'cancelled') throw new Error('Request was cancelled');
-  if (r.status === 'checked_in' || r.status === 'checked_out') throw new Error('Pass already used');
+  const r = await Request.findOneAndUpdate(
+    { _id: req.params.id, status: 'pending' },
+    { $set: { status: 'checked_in' } },
+    { new: true }
+  );
+  if (!r) {
+    const existing = await Request.findById(req.params.id).select('status');
+    if (!existing) return res.status(404).json({ error: 'Request not found' });
+    if (existing.status === 'cancelled') throw new Error('Request was cancelled');
+    throw new Error('Pass already used');
+  }
 
   const { photo, location } = req.body || {};
-  const entry = await Entry.create({
-    visitorName: r.visitorName,
-    phone: r.phone,
-    vehicleNo: r.vehicleNo,
-    whomToMeet: r.flatNo,
-    purpose: r.purpose ? `${r.purpose} (Pass ${r.passCode})` : `Pre-approved (${r.passCode})`,
-    photo,
-    location,
-    guard: req.user.name
-  });
+  let entry;
+  try {
+    entry = await Entry.create({
+      visitorName: r.visitorName,
+      phone: r.phone,
+      vehicleNo: r.vehicleNo,
+      whomToMeet: r.flatNo,
+      purpose: r.purpose ? `${r.purpose} (Pass ${r.passCode})` : `Pre-approved (${r.passCode})`,
+      photo,
+      location,
+      guard: req.user.name,
+      approvalStatus: 'approved',
+      decisionBy: r.residentName,
+      decisionAt: new Date()
+    });
 
-  r.status = 'checked_in';
-  r.entryId = entry._id;
-  await r.save();
-  res.json({ request: r, entry });
+    const updated = await Request.findOneAndUpdate(
+      { _id: r._id, status: 'checked_in', entryId: { $exists: false } },
+      { $set: { entryId: entry._id } },
+      { new: true }
+    );
+    if (!updated) throw new Error('Could not complete pass check-in');
+    res.json({ request: updated, entry });
+  } catch (error) {
+    if (entry) await Entry.findByIdAndDelete(entry._id);
+    await Request.updateOne(
+      { _id: r._id, status: 'checked_in', entryId: { $exists: false } },
+      { $set: { status: 'pending' } }
+    );
+    throw error;
+  }
 }));
 
 // Resident / Admin cancels a pending request
 router.put('/:id/cancel', auth(['resident', 'admin']), wrap(async (req, res) => {
-  const f = { _id: req.params.id };
+  const f = { _id: req.params.id, status: 'pending' };
   if (req.user.role === 'resident') f.residentId = req.user.id;
   const r = await Request.findOneAndUpdate(f, { status: 'cancelled' }, { new: true });
-  if (!r) return res.status(404).json({ error: 'Request not found' });
+  if (!r) return res.status(404).json({ error: 'Pending request not found' });
   res.json(r);
 }));
 

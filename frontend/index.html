@@ -26,8 +26,10 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
 #modal.hide{display:none}
 #modal img{max-width:95vw;max-height:85vh;border-radius:10px;background:#fff}
 .badge{display:inline-block;padding:2px 8px;border-radius:12px;font-size:12px;font-weight:600}
-.b-pending{background:#fff3e0;color:#e65100}.b-checked_in{background:#e8f5e9;color:#2e7d32}
-.b-checked_out{background:#e3f2fd;color:#1565c0}.b-cancelled{background:#ffebee;color:#c62828}
+.b-pending{background:#fff3e0;color:#e65100}.b-checked_in,.b-approved{background:#e8f5e9;color:#2e7d32}
+.b-checked_out{background:#e3f2fd;color:#1565c0}.b-cancelled,.b-denied{background:#ffebee;color:#c62828}
+.b-leave_at_gate{background:#ede7f6;color:#4527a0}
+.alert-card{border:2px solid #f57c00;background:#fff8e1}
 .pass-card{text-align:center;border:2px solid #1a237e}
 .pass-card img.qr{width:200px;height:200px;border:1px solid #ddd;border-radius:8px;margin:8px auto;display:block;background:#fff}
 .code-pill{display:inline-block;font-size:20px;font-weight:700;letter-spacing:2px;background:#e8eaf6;color:#1a237e;padding:6px 14px;border-radius:8px;margin:6px 0}
@@ -83,7 +85,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
     <video id="camVideo" autoplay playsinline muted style="display:none"></video>
     <img id="camPreview" style="display:none" alt="Visitor photo preview">
    </div>
-   <button onclick="addEntry()">Save Entry</button></div>
+   <button onclick="addEntry()">Save Entry</button><div id="entryMsg" style="font-size:13px;margin-top:6px"></div></div>
   <div class="card"><div class="row"><input id="q" placeholder="Search name / vehicle / flat" oninput="load()">
    <input id="d" type="date" class="hide" onchange="load()"></div>
    <label><input type="checkbox" id="ins" onchange="load()" style="width:auto"> Only inside now</label>
@@ -103,6 +105,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
   <div class="card"><h3>Residents</h3><div id="rlist"></div></div></div>
 
  <div id="req" class="hide">
+  <div id="resAlerts" class="hide card alert-card"></div>
   <div class="card"><h3>Raise Visitor Pass Request</h3>
    <input id="rvn" placeholder="Visitor name *">
    <input id="rph" type="tel" placeholder="Visitor phone (for SMS)">
@@ -117,11 +120,14 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;borde
   <div class="card"><h3>Visitor Requests</h3>
    <div class="t"><table><thead><tr><th>Pass</th><th>Visitor</th><th>Flat</th><th>Status</th><th>Actions</th></tr></thead><tbody id="reqRows"></tbody></table></div>
   </div>
+  <div id="resVisitsCard" class="hide card"><h3>Gate Visits &amp; Parcels for My Flat</h3>
+   <div class="t"><table><thead><tr><th>Visitor</th><th>Purpose</th><th>Time</th><th>Decision</th></tr></thead><tbody id="resVisits"></tbody></table></div>
+  </div>
  </div>
 </div></main>
 <div id="modal" class="hide" onclick="this.classList.add('hide')"><img id="modalImg" alt="Visitor photo"></div>
 <script src="config.js"></script><script>const API=window.API_URL||'';
-let T=localStorage.t,R=localStorage.r,N=localStorage.n,F=localStorage.f||'',E=[],REQS=[],PHOTO='',LOC=null,CAM_STREAM=null,QR_STREAM=null,QR_TIMER=null;
+let T=localStorage.t,R=localStorage.r,N=localStorage.n,F=localStorage.f||'',E=[],REQS=[],PHOTO='',LOC=null,CAM_STREAM=null,QR_STREAM=null,QR_TIMER=null,POLL_TIMER=null,SEEN_PENDING=new Set();
 const $=i=>document.getElementById(i),f=t=>t?new Date(t).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}):'-';
 async function api(p,m='GET',b){const r=await fetch(API+'/api/'+p,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:b?JSON.stringify(b):undefined});
  const j=await r.json();if(r.status==401&&T){logout();}if(!r.ok)throw new Error(j.error||'Error');return j}
@@ -138,10 +144,14 @@ function start(){
  $('adminTabs').classList.toggle('hide',!a);
  $('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);
  if(res){
-  tab('req');if(F)$('rfl').value=F;loadRequests();
+  tab('req');if(F)$('rfl').value=F;
+  if('Notification' in window&&Notification.permission==='default'){Notification.requestPermission().catch(()=>{})}
+  loadRequests();loadMyEntries();
+  if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{loadMyEntries();loadRequests()},5000);
  }else{
   tab('ent');$('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);
   detectLocation(false);load();loadRequests();
+  if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{if(document.activeElement!==$('q')){load();loadRequests()}},5000);
   if(a){stats();guards();residents()}
  }
 }
@@ -259,7 +269,9 @@ async function load(){try{E=await api('entries?q='+encodeURIComponent($('q').val
   const img=e.photo?`<img class="thumb" src="${e.photo}" onclick="showPhoto(this.src)" title="View photo">`:'';
   const locText=e.location&&e.location.address?esc(e.location.address):'-';
   const locHtml=e.location&&e.location.lat!=null?`<a href="https://maps.google.com/?q=${e.location.lat},${e.location.lng}" target="_blank" rel="noopener">${locText}</a>`:locText;
-  return `<tr><td>${img}<span>${esc(e.visitorName)}<br><small>${esc(e.phone||'')}</small></span></td><td>${esc(e.vehicleNo||'-')}</td><td>${esc(e.whomToMeet)}<br><small>${esc(e.purpose||'')}</small></td><td><small>${locHtml}</small></td><td>${f(e.inTime)}</td>
+  const st=e.approvalStatus||'pending';
+  const stLabel={pending:'⏳ Waiting Resident',approved:'✅ Approved',leave_at_gate:'📦 Leave at Gate',denied:'❌ Denied'}[st]||st;
+  return `<tr><td>${img}<span>${esc(e.visitorName)}<br><small>${esc(e.phone||'')}</small></span></td><td>${esc(e.vehicleNo||'-')}</td><td>${esc(e.whomToMeet)}<br><small>${esc(e.purpose||'')}</small><br><span class="badge b-${esc(st)}">${esc(stLabel)}</span></td><td><small>${locHtml}</small></td><td>${f(e.inTime)}</td>
  <td>${e.outTime?f(e.outTime):`<span class="in">Inside</span> <button class="s" onclick="out('${e._id}')">Mark Out</button>`}</td>
  <td>${R=='admin'?`<button class="s r" onclick="del('${e._id}')">X</button>`:''}</td></tr>`;
  }).join('')||'<tr><td colspan=7>No entries</td></tr>'}catch(e){alert(e.message)}}
@@ -267,8 +279,46 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 async function addEntry(){try{
  const typedLoc=$('loc').value.trim();
  const location=LOC?{lat:LOC.lat,lng:LOC.lng,address:typedLoc||LOC.address}:(typedLoc?{address:typedLoc}:undefined);
- await api('entries','POST',{visitorName:$('vn').value,phone:$('ph').value,vehicleNo:$('vh').value,whomToMeet:$('wm').value,purpose:$('pu').value,photo:PHOTO||undefined,location});
+ const res=await api('entries','POST',{visitorName:$('vn').value,phone:$('ph').value,vehicleNo:$('vh').value,whomToMeet:$('wm').value,purpose:$('pu').value,photo:PHOTO||undefined,location});
+ $('entryMsg').innerHTML=res.notifiedResident?`<span style="color:#2e7d32">🔔 Notification sent to <b>${esc(res.notifiedResident.name)}</b> (Flat ${esc(res.notifiedResident.flatNo)})</span>`:'<span style="color:#667">Entry saved (no resident account linked to this flat).</span>';
  ['vn','ph','vh','wm','pu'].forEach(i=>$(i).value='');clearPhoto();stopCamera();load();if(R=='admin')stats()}catch(e){alert(e.message)}}
+async function loadMyEntries(){
+ if(R!=='resident')return;
+ try{
+  const list=await api('entries/my');
+  const pend=list.filter(e=>(e.approvalStatus||'pending')==='pending');
+  pend.forEach(e=>{
+   if(!SEEN_PENDING.has(e._id)){
+    SEEN_PENDING.add(e._id);
+    if('Notification' in window&&Notification.permission==='granted'){
+     try{new Notification('GatePass Gate Alert',{body:`${e.visitorName}${e.purpose?' ('+e.purpose+')':''} is at the gate for Flat ${e.whomToMeet}`})}catch(_){}
+    }
+   }
+  });
+  const box=$('resAlerts');
+  if(pend.length){
+   box.innerHTML=`<h3>🔔 Gate Approval Needed (${pend.length})</h3>`+pend.map(e=>`<div style="padding:8px 0;border-top:1px solid #ffe0b2;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    ${e.photo?`<img class="thumb" src="${e.photo}" onclick="showPhoto(this.src)">`:''}
+    <div style="flex:1;min-width:160px"><b>${esc(e.visitorName)}</b> ${e.phone?'• '+esc(e.phone):''}<br><small>${esc(e.purpose||'Visitor')} ${e.vehicleNo?'• '+esc(e.vehicleNo):''} • ${f(e.inTime)}</small></div>
+    <div>
+     <button type="button" class="s" style="background:#2e7d32" onclick="decideEntry('${e._id}','approved')">✅ Approve</button>
+     <button type="button" class="s" style="background:#4527a0" onclick="decideEntry('${e._id}','leave_at_gate')">📦 Leave at Gate</button>
+     <button type="button" class="s r" onclick="decideEntry('${e._id}','denied')">❌ Deny</button>
+    </div>
+   </div>`).join('');
+   box.classList.remove('hide');
+  }else{box.classList.add('hide');box.innerHTML=''}
+  $('resVisitsCard').classList.remove('hide');
+  $('resVisits').innerHTML=list.map(e=>{
+   const st=e.approvalStatus||'pending';
+   const stLabel={pending:'⏳ Pending',approved:'✅ Approved',leave_at_gate:'📦 Leave at Gate',denied:'❌ Denied'}[st]||st;
+   return `<tr><td>${e.photo?`<img class="thumb" src="${e.photo}" onclick="showPhoto(this.src)">`:''}<b>${esc(e.visitorName)}</b><br><small>${esc(e.phone||'')}</small></td><td>${esc(e.purpose||'-')}</td><td>${f(e.inTime)}</td><td><span class="badge b-${esc(st)}">${esc(stLabel)}</span></td></tr>`;
+  }).join('')||'<tr><td colspan=4>No gate visits yet</td></tr>';
+ }catch(_){}
+}
+async function decideEntry(id,decision){
+ try{await api('entries/'+id+'/decision','PUT',{decision});loadMyEntries()}catch(e){alert(e.message)}
+}
 async function out(id){await api('entries/'+id+'/out','PUT');load();if(R=='admin')stats()}
 async function del(id){if(confirm('Delete this entry?')){await api('entries/'+id,'DELETE');load();stats()}}
 async function stats(){const s=await api('stats');$('stats').innerHTML=`<div>Today<div class=stat>${s.today}</div></div><div>Inside now<div class=stat>${s.inside}</div></div><div>Total<div class=stat>${s.total}</div></div>`}

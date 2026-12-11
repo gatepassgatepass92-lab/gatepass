@@ -12,6 +12,13 @@ module.exports = mongoose.model('Entry', new mongoose.Schema({
     address: String
   },
   guard: String,
+  approvalStatus: {
+    type: String,
+    enum: ['pending', 'approved', 'leave_at_gate', 'denied'],
+    default: 'pending'
+  },
+  decisionBy: String,
+  decisionAt: Date,
   inTime: { type: Date, default: Date.now },
   outTime: Date
 }));

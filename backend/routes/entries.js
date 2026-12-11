@@ -1,7 +1,18 @@
 const router = require('express').Router();
 const Entry = require('../models/Entry');
 const Request = require('../models/Request');
+const User = require('../models/User');
 const { auth, wrap } = require('../middleware/auth');
+
+const normFlat = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Resident sees entries matching their flat (for live gate notifications & history)
+router.get('/my', auth(['resident', 'admin']), wrap(async (req, res) => {
+  const flat = normFlat(req.query.flatNo || req.user.flatNo);
+  if (!flat) return res.json([]);
+  const recent = await Entry.find().sort({ inTime: -1 }).limit(200);
+  res.json(recent.filter(e => normFlat(e.whomToMeet) === flat));
+}));
 
 // Guard sees only today's entries; admin sees all (with date filter)
 router.get('/', auth(), wrap(async (req, res) => {
@@ -15,8 +26,27 @@ router.get('/', auth(), wrap(async (req, res) => {
 }));
 router.post('/', auth(), wrap(async (req, res) => {
   const { visitorName, phone, vehicleNo, whomToMeet, purpose, photo, location } = req.body;
-  res.json(await Entry.create({ visitorName, phone, whomToMeet, purpose, photo, location,
-    vehicleNo: (vehicleNo || '').toUpperCase().replace(/\s+/g, ''), guard: req.user.name }));
+  const entry = await Entry.create({ visitorName, phone, whomToMeet, purpose, photo, location,
+    vehicleNo: (vehicleNo || '').toUpperCase().replace(/\s+/g, ''), guard: req.user.name,
+    approvalStatus: 'pending' });
+  const residents = await User.find({ role: 'resident' }).select('name flatNo phone');
+  const match = residents.find(u => normFlat(u.flatNo) === normFlat(whomToMeet));
+  res.json({ ...entry.toObject(), notifiedResident: match ? { name: match.name, flatNo: match.flatNo } : null });
+}));
+router.put('/:id/decision', auth(['resident', 'admin']), wrap(async (req, res) => {
+  const { decision } = req.body;
+  if (!['approved', 'leave_at_gate', 'denied'].includes(decision)) throw new Error('Invalid decision');
+  const entry = await Entry.findById(req.params.id);
+  if (!entry) return res.status(404).json({ error: 'Entry not found' });
+  if (req.user.role === 'resident' && normFlat(entry.whomToMeet) !== normFlat(req.user.flatNo)) {
+    return res.status(403).json({ error: 'Not your flat' });
+  }
+  entry.approvalStatus = decision;
+  entry.decisionBy = req.user.name;
+  entry.decisionAt = new Date();
+  if (decision === 'leave_at_gate' || decision === 'denied') entry.outTime = entry.outTime || new Date();
+  await entry.save();
+  res.json(entry);
 }));
 router.put('/:id/out', auth(), wrap(async (req, res) => {
   const entry = await Entry.findByIdAndUpdate(req.params.id, { outTime: new Date() }, { new: true });
