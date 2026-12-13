@@ -24,7 +24,8 @@ td,th{padding:8px 6px;border:1px solid #dfe3f0;text-align:left}
 .t{overflow-x:auto;border:1.5px solid #d5daf0;border-radius:10px;margin-top:8px}.hide{display:none!important}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:140px}
 .in{color:#059669;font-weight:700}.stat{font-size:22px;font-weight:700;color:#1b1846}
 .cam-box{margin:8px 0;padding:12px;border:1.5px dashed #c7cde8;border-radius:10px;background:#f8f9fd}
-.cam-box video,.cam-box img{max-width:100%;max-height:240px;border-radius:10px;display:block;margin:8px 0}
+.cam-box video,#qrVideo{width:100%;min-height:300px;max-height:62vh;object-fit:cover;border-radius:12px;display:block;margin:10px 0;background:#0f172a;border:2px solid #1b1846}
+.cam-box img{width:100%;max-height:360px;object-fit:contain;border-radius:12px;display:block;margin:10px 0;background:#f3f4fa}
 .thumb{width:42px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer;vertical-align:middle;margin-right:6px;border:1px solid #d5daf0}
 .loc-bar{display:flex;gap:8px;align-items:center;margin:4px 0 10px}
 .loc-bar input{margin:0;flex:1}
@@ -75,7 +76,7 @@ td,th{padding:8px 6px;border:1px solid #dfe3f0;text-align:left}
     <button type="button" class="s" onclick="verifyPassCode()">Verify</button>
     <button type="button" class="s b" onclick="scanQR()">📷 Scan QR</button>
    </div>
-   <video id="qrVideo" autoplay playsinline muted style="display:none;max-width:100%;max-height:220px;border-radius:8px;margin:6px 0"></video>
+   <video id="qrVideo" autoplay playsinline muted style="display:none"></video>
    <button type="button" class="s r hide" id="qrStopBtn" onclick="stopQR()">Stop Scanner</button>
    <div id="verifyResult"></div>
    <div id="pendingPasses" style="margin-top:8px"></div>
@@ -287,7 +288,7 @@ async function openCamera(){
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){alert('Camera API not supported here. Use "Upload / Photo" instead.');return}
  try{
   stopCamera();
-  try{CAM_STREAM=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})}
+  try{CAM_STREAM=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})}
   catch(_){CAM_STREAM=await navigator.mediaDevices.getUserMedia({video:true,audio:false})}
   const v=$('camVideo');v.srcObject=CAM_STREAM;v.style.display='block';
   $('camPreview').style.display='none';
@@ -549,7 +550,7 @@ async function scanQR(){
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){alert('Camera unavailable — enter the Pass Code manually.');return}
  try{
   stopQR();
-  QR_STREAM=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  QR_STREAM=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
   const v=$('qrVideo');v.srcObject=QR_STREAM;v.style.display='block';$('qrStopBtn').classList.remove('hide');
   const det=new BarcodeDetector({formats:['qr_code']});
   QR_TIMER=setInterval(async()=>{
