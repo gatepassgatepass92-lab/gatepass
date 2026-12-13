@@ -36,19 +36,20 @@ function buildEntryFilter(req) {
 
 // Admin Excel (.xlsx) export
 router.get('/export.xlsx', auth(['admin']), wrap(async (req, res) => {
-  const list = await Entry.find(buildEntryFilter(req)).sort({ inTime: -1 }).limit(2000);
+  const list = await Entry.find(buildEntryFilter(req)).select('-photo').sort({ inTime: -1 }).limit(2000).lean();
   const fmt = d => d ? new Date(d).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+  const clean = v => String(v || '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').slice(0, 32000);
   const rows = list.map(e => ({
-    Visitor: e.visitorName || '',
+    Visitor: clean(e.visitorName),
     Type: e.entryType === 'delivery' ? 'Delivery' : 'Visitor',
-    Company: e.company || '',
-    Phone: e.phone || '',
-    Vehicle: e.vehicleNo || '',
-    'Flat / Meeting': e.whomToMeet || '',
-    Purpose: e.purpose || '',
-    Status: e.approvalStatus || 'pending',
-    Location: e.location && e.location.address ? e.location.address : '',
-    Guard: e.guard || '',
+    Company: clean(e.company),
+    Phone: clean(e.phone),
+    Vehicle: clean(e.vehicleNo),
+    'Flat / Meeting': clean(e.whomToMeet),
+    Purpose: clean(e.purpose),
+    Status: clean(e.approvalStatus || 'pending'),
+    Location: clean(e.location && e.location.address ? e.location.address : ''),
+    Guard: clean(e.guard),
     'In Time': fmt(e.inTime),
     'Out Time': fmt(e.outTime)
   }));
@@ -58,6 +59,8 @@ router.get('/export.xlsx', auth(['admin']), wrap(async (req, res) => {
   const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', 'attachment; filename="gatepass-entries.xlsx"');
+  res.setHeader('Content-Length', buf.length);
+  res.setHeader('Cache-Control', 'no-store');
   res.send(buf);
 }));
 
