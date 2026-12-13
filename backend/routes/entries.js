@@ -4,6 +4,7 @@ const Entry = require('../models/Entry');
 const Request = require('../models/Request');
 const User = require('../models/User');
 const { auth, wrap } = require('../middleware/auth');
+const { sendAutoSms } = require('../utils/sms');
 
 const normFlat = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -74,7 +75,13 @@ router.post('/', auth(), wrap(async (req, res) => {
     approvalStatus: 'pending' });
   const residents = await User.find({ role: 'resident' }).select('name flatNo phone');
   const match = residents.find(u => normFlat(u.flatNo) === normFlat(whomToMeet));
-  res.json({ ...entry.toObject(), notifiedResident: match ? { name: match.name, flatNo: match.flatNo, phone: match.phone || '' } : null });
+  let smsStatus = 'manual';
+  if (match && match.phone) {
+    const label = type === 'delivery' ? `Delivery${comp ? ' (' + comp + ')' : ''}` : 'Visitor';
+    const msg = `GatePass Alert for Flat ${match.flatNo}: ${visitorName} (${label}) is at the gate. Open GatePass to Approve/Deny.`;
+    smsStatus = await sendAutoSms(match.phone, msg);
+  }
+  res.json({ ...entry.toObject(), smsStatus, notifiedResident: match ? { name: match.name, flatNo: match.flatNo, phone: match.phone || '' } : null });
 }));
 router.put('/:id/decision', auth(['resident', 'admin']), wrap(async (req, res) => {
   const { decision } = req.body;

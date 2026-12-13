@@ -4,30 +4,10 @@ const QRCode = require('qrcode');
 const Request = require('../models/Request');
 const Entry = require('../models/Entry');
 const { auth, wrap } = require('../middleware/auth');
+const { sendAutoSms } = require('../utils/sms');
 
 function makePassCode() {
-  return 'GP-' + crypto.randomBytes(16).toString('hex').toUpperCase();
-}
-
-async function sendAutoSms(phone, message) {
-  if (!phone) return 'no_phone';
-  const sid = process.env.TWILIO_ACCOUNT_SID;
-  const tok = process.env.TWILIO_AUTH_TOKEN;
-  const from = process.env.TWILIO_FROM;
-  if (sid && tok && from) {
-    try {
-      const body = new URLSearchParams({ To: phone, From: from, Body: message });
-      const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
-        method: 'POST',
-        headers: { Authorization: 'Basic ' + Buffer.from(`${sid}:${tok}`).toString('base64') },
-        body
-      });
-      return res.ok ? 'sent' : 'failed';
-    } catch {
-      return 'failed';
-    }
-  }
-  return 'manual';
+  return 'GP-' + crypto.randomBytes(6).toString('hex').toUpperCase();
 }
 
 // Public pass details for visitor QR link (?pass=GP-123456)
