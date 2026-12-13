@@ -134,4 +134,8 @@ router.put('/:id/cancel', auth(['resident', 'admin']), wrap(async (req, res) => 
   res.json(r);
 }));
 
+router.delete('/:id', auth(['admin']), wrap(async (req, res) => {
+  res.json(await Request.findByIdAndDelete(req.params.id));
+}));
+
 module.exports = router;
