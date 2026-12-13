@@ -99,10 +99,11 @@ td,th{padding:8px 6px;border:1px solid #dfe3f0;text-align:left}
    <div id="pendingPasses" style="margin-top:8px"></div>
   </div>
    <div id="form" class="card"><h3>New Entry</h3>
-    <select id="etype" onchange="onTypeChange()">
-     <option value="visitor">🧑 Visitor</option>
-     <option value="delivery">📦 Delivery</option>
-    </select>
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+     <button type="button" id="btnVis" style="flex:1" onclick="setEntryType('visitor')">🧑 Visitor</button>
+     <button type="button" id="btnDel" class="b" style="flex:1" onclick="setEntryType('delivery')">📦 Delivery</button>
+    </div>
+    <input type="hidden" id="etype" value="visitor">
     <div id="delivBox" class="hide">
      <div id="coGrid" class="co-grid"></div>
      <select id="dcomp" onchange="onCompChange()">
@@ -469,8 +470,13 @@ function onPhoneInput(){
   }catch(_){}
  },250);
 }
+function setEntryType(t){
+ $('etype').value=t;onTypeChange();
+}
 function onTypeChange(){
  const d=$('etype').value==='delivery';
+ if($('btnVis'))$('btnVis').classList.toggle('b',d);
+ if($('btnDel'))$('btnDel').classList.toggle('b',!d);
  $('delivBox').classList.toggle('hide',!d);
  if(d)renderCompanyGrid();
  $('vn').placeholder=d?'Delivery person name *':'Visitor name *';
