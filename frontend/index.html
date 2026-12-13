@@ -150,6 +150,7 @@ td,th{padding:8px 6px;border:1px solid #dfe3f0;text-align:left}
    <input id="d" type="date" class="hide" onchange="load()"></div>
    <label><input type="checkbox" id="ins" onchange="load()" style="width:auto"> Only inside now</label>
    <button class="s b hide" id="csv" onclick="csv()">Export CSV</button>
+   <button class="s hide" id="xlsxBtn" onclick="downloadExcel()">📊 Export Excel (.xlsx)</button>
    <div class="t"><table><thead><tr><th>Visitor</th><th>Vehicle</th><th>Meeting</th><th>Location</th><th>In</th><th>Out</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>
  </div>
 
@@ -207,14 +208,14 @@ function start(){
  $('who').textContent=N+' ('+R+(F?', '+F:'')+')';
  const a=R=='admin',res=R=='resident';
  $('adminTabs').classList.toggle('hide',!a);
- $('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);
+ $('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);$('xlsxBtn').classList.toggle('hide',!a);
  if(res){
   tab('req');if(F){$('rfl').value=F;$('rfl').readOnly=true;$('rfl').style.background='#eef0f7';$('rfl').style.color='#4a4e6d'}
   if('Notification' in window&&Notification.permission==='default'){Notification.requestPermission().catch(()=>{})}
   loadRequests();loadMyEntries();
   if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{loadMyEntries();loadRequests()},5000);
  }else{
-  tab('ent');$('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);
+  tab('ent');$('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);$('xlsxBtn').classList.toggle('hide',!a);
   initFlatDropdowns();detectLocation(false);load();loadRequests();
   if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{if(document.activeElement!==$('q')){load();loadRequests()}},5000);
   if(a){stats();guards();residents()}
@@ -584,6 +585,10 @@ async function showPublicPass(code){
    <img class="qr" src="${qrUrl}" alt="Visitor QR">
    <small style="color:#556">Show this QR code or Pass Code to the security guard at the gate.</small>`;
  }catch(e){$('passView').innerHTML=`<h3>Pass Not Found</h3><p>${esc(e.message)}</p>`}
+}
+function downloadExcel(){
+ const url=(API||'')+'/api/entries/export.xlsx?token='+encodeURIComponent(T)+'&q='+encodeURIComponent($('q').value)+'&date='+encodeURIComponent($('d').value)+'&inside='+($('ins').checked?1:0);
+ const a=document.createElement('a');a.href=url;a.download='gatepass-entries.xlsx';a.target='_blank';document.body.appendChild(a);a.click();a.remove();
 }
 function csv(){const h='Visitor,Phone,Vehicle,Whom to meet,Purpose,Location,Guard,In,Out\n';const c=v=>'"'+String(v||'').replace(/"/g,'""')+'"';
  const b=new Blob([h+E.map(e=>[e.visitorName,e.phone,e.vehicleNo,e.whomToMeet,e.purpose,e.location&&e.location.address,e.guard,f(e.inTime),f(e.outTime)].map(c).join(',')).join('\n')],{type:'text/csv'});
