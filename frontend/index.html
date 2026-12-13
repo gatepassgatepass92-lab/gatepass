@@ -4,7 +4,7 @@
 <style>
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;padding:0;width:100%;overflow-x:hidden;touch-action:manipulation;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,system-ui,sans-serif;background:#f6f7fb;color:#151238;-webkit-font-smoothing:antialiased}
-header{background:linear-gradient(135deg,#151238 0%,#1b1846 60%,#2a2566 100%);color:#fff;padding:12px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:2px solid #f4b43a;box-shadow:0 3px 12px rgba(21,18,56,.25)}
+header{background:linear-gradient(135deg,#151238 0%,#1b1846 60%,#2a2566 100%);color:#fff;padding:12px 14px;padding-top:max(14px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:2px solid #f4b43a;box-shadow:0 3px 12px rgba(21,18,56,.25)}
 .gp-logo{height:40px;width:40px;flex-shrink:0;display:block;border-radius:10px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);background:#1E1B4A}
 header b{flex:1;min-width:80px;font-size:18px;letter-spacing:.3px;color:#fff}#who{font-size:12px;background:rgba(244,180,58,.18);color:#fde68a;border:1px solid rgba(244,180,58,.35);padding:4px 9px;border-radius:14px}
 main{max-width:920px;width:100%;margin:auto;padding:12px}
@@ -31,6 +31,11 @@ td,th{padding:8px 6px;border:1px solid #dfe3f0;text-align:left}
 .cam-top{position:absolute;top:14px;right:14px;z-index:201}
 .cam-bot{padding:20px 16px 28px;background:rgba(0,0,0,.65);display:flex;justify-content:center;align-items:center;gap:20px}
 .shutter{width:74px;height:74px;border-radius:50%;background:#fff;border:5px solid #f4b43a;padding:0;margin:0;box-shadow:0 4px 16px rgba(0,0,0,.5)}
+#gpDlg{position:fixed;inset:0;background:rgba(21,18,56,.75);display:flex;align-items:center;justify-content:center;z-index:300;padding:20px}
+#gpDlgBox{width:100%;max-width:340px;background:#fff;border-radius:14px;padding:18px;border:2px solid #f4b43a;box-shadow:0 8px 28px rgba(0,0,0,.35)}
+#gpDlgTitle{font-size:16px;font-weight:700;color:#1b1846;margin-bottom:8px}
+#gpDlgMsg{font-size:14px;color:#334155;margin-bottom:16px;line-height:1.45;word-break:break-word}
+#gpDlgBtns{display:flex;justify-content:flex-end;gap:8px}
 .thumb{width:42px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer;vertical-align:middle;margin-right:6px;border:1px solid #d5daf0}
 .loc-bar{display:flex;gap:8px;align-items:center;margin:4px 0 10px}
 .loc-bar input{margin:0;flex:1}
@@ -192,9 +197,30 @@ td,th{padding:8px 6px;border:1px solid #dfe3f0;text-align:left}
  <video id="camVideo" autoplay playsinline muted></video>
  <div class="cam-bot"><button type="button" class="shutter" onclick="takePhoto()" aria-label="Capture photo"></button></div>
 </div>
+<div id="gpDlg" class="hide">
+ <div id="gpDlgBox">
+  <div id="gpDlgTitle">GatePass</div>
+  <div id="gpDlgMsg"></div>
+  <div id="gpDlgBtns"></div>
+ </div>
+</div>
 <script src="config.js"></script><script>const API=window.API_URL||'';
 let T=localStorage.t,R=localStorage.r,N=localStorage.n,F=localStorage.f||'',E=[],REQS=[],PHOTO='',LOC=null,CAM_STREAM=null,QR_STREAM=null,QR_TIMER=null,POLL_TIMER=null,SEEN_PENDING=new Set();
 const $=i=>document.getElementById(i),f=t=>t?new Date(t).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}):'-';
+function gpModal(msg,onOk){
+ $('gpDlgMsg').textContent=String(msg||'');
+ const btns=$('gpDlgBtns');
+ if(onOk){
+  btns.innerHTML='<button type="button" class="s b" id="gpCancel">Cancel</button><button type="button" class="s" id="gpOk">Confirm</button>';
+  $('gpCancel').onclick=()=>$('gpDlg').classList.add('hide');
+  $('gpOk').onclick=()=>{$('gpDlg').classList.add('hide');onOk()};
+ }else{
+  btns.innerHTML='<button type="button" class="s" id="gpOk">OK</button>';
+  $('gpOk').onclick=()=>$('gpDlg').classList.add('hide');
+ }
+ $('gpDlg').classList.remove('hide');
+}
+window.alert=msg=>gpModal(msg);
 async function api(p,m='GET',b){const r=await fetch(API+'/api/'+p,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:b?JSON.stringify(b):undefined});
  const j=await r.json();if(r.status==401&&T){logout();}if(!r.ok)throw new Error(j.error||'Error');return j}
 async function login(){try{const j=await fetch(API+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('u').value,password:$('p').value})}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error);return j});
@@ -217,7 +243,7 @@ function start(){
  }else{
   tab('ent');$('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);$('xlsxBtn').classList.toggle('hide',!a);
   initFlatDropdowns();detectLocation(false);load();loadRequests();
-  if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{if(document.activeElement!==$('q')){load();loadRequests()}},5000);
+  if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{if(document.activeElement!==$('q')){load(true);loadRequests()}},5000);
   if(a){stats();guards();residents()}
  }
 }
@@ -333,7 +359,7 @@ function clearPhoto(){
  PHOTO='';$('camPreview').src='';$('camPreview').style.display='none';$('camClearBtn').style.display='none';
 }
 function showPhoto(src){$('modalImg').src=src;$('modal').classList.remove('hide')}
-async function load(){try{E=await api('entries?q='+encodeURIComponent($('q').value)+'&date='+$('d').value+'&inside='+($('ins').checked?1:0));
+async function load(silent){try{E=await api('entries?q='+encodeURIComponent($('q').value)+'&date='+$('d').value+'&inside='+($('ins').checked?1:0));
  $('rows').innerHTML=E.map(e=>{
   const img=e.photo?`<img class="thumb" src="${e.photo}" onclick="showPhoto(this.src)" title="View photo">`:'';
   const locText=e.location&&e.location.address?esc(e.location.address):'-';
@@ -344,7 +370,7 @@ async function load(){try{E=await api('entries?q='+encodeURIComponent($('q').val
   return `<tr><td>${img}<span>${esc(e.visitorName)}<br><small>${typeTag}${e.phone?' • '+esc(e.phone):''}</small></span></td><td>${esc(e.vehicleNo||'-')}</td><td>${esc(e.whomToMeet)}<br><small>${esc(e.purpose||'')}</small><br><span class="badge b-${esc(st)}">${esc(stLabel)}</span></td><td><small>${locHtml}</small></td><td>${f(e.inTime)}</td>
  <td>${e.outTime?f(e.outTime):`<span class="in">Inside</span> <button class="s" onclick="out('${e._id}')">Mark Out</button>`}</td>
  <td>${R=='admin'?`<button class="s r" onclick="del('${e._id}')">X</button>`:''}</td></tr>`;
- }).join('')||'<tr><td colspan=7>No entries</td></tr>'}catch(e){alert(e.message)}}
+ }).join('')||'<tr><td colspan=7>No entries</td></tr>'}catch(e){if(!silent)alert(e.message)}}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const DELIVERY_DOMAINS={
  'DTDC':'dtdc.in',
@@ -474,11 +500,11 @@ async function decideEntry(id,decision){
  try{await api('entries/'+id+'/decision','PUT',{decision});loadMyEntries()}catch(e){alert(e.message)}
 }
 async function out(id){await api('entries/'+id+'/out','PUT');load();if(R=='admin')stats()}
-async function del(id){if(confirm('Delete this entry?')){await api('entries/'+id,'DELETE');load();stats()}}
+async function del(id){gpModal('Delete this entry?',async()=>{await api('entries/'+id,'DELETE');load();stats()})}
 async function stats(){const s=await api('stats');$('stats').innerHTML=`<div>Today<div class=stat>${s.today}</div></div><div>Inside now<div class=stat>${s.inside}</div></div><div>Total<div class=stat>${s.total}</div></div>`}
 async function guards(){const g=await api('users?role=guard');$('glist').innerHTML=g.map(x=>`<div>${esc(x.name)} (${esc(x.username)}) <button class="s r" onclick="delG('${x._id}')">Remove</button></div>`).join('')||'No guards yet'}
 async function addGuard(){try{await api('users','POST',{name:$('gn').value,username:$('gu').value,password:$('gp').value,role:'guard'});['gn','gu','gp'].forEach(i=>$(i).value='');guards()}catch(e){alert(e.message)}}
-async function delG(id){if(confirm('Remove guard?')){await api('users/'+id,'DELETE');guards()}}
+async function delG(id){gpModal('Remove guard?',async()=>{await api('users/'+id,'DELETE');guards()})}
 function togglePw(id,btn){
  const el=$(id);
  if(el.type==='password'){el.type='text';btn.textContent='🙈'}
@@ -491,7 +517,7 @@ async function editR(id,curFlat,curPhone){
  await api('users/'+id,'PUT',{flatNo,phone});residents();
 }
 async function addResident(){try{await api('users','POST',{name:$('rn').value,flatNo:$('rf').value,phone:$('rp').value,username:$('ru').value,password:$('rpw').value,role:'resident'});['rn','rf','rp','ru','rpw'].forEach(i=>$(i).value='');residents()}catch(e){alert(e.message)}}
-async function delR(id){if(confirm('Remove resident?')){await api('users/'+id,'DELETE');residents()}}
+async function delR(id){gpModal('Remove resident?',async()=>{await api('users/'+id,'DELETE');residents()})}
 function buildPassCard(r){
  const base=(API||location.origin);
  const passUrl=r.passUrl||(location.origin+'/?pass='+encodeURIComponent(r.passCode));
@@ -536,7 +562,7 @@ function viewReq(id){
  $('passCard').innerHTML=buildPassCard(r);$('passCard').classList.remove('hide');
  $('passCard').scrollIntoView({behavior:'smooth'});
 }
-async function cancelReq(id){if(confirm('Cancel this pass?')){await api('requests/'+id+'/cancel','PUT');loadRequests()}}
+async function cancelReq(id){gpModal('Cancel this pass?',async()=>{await api('requests/'+id+'/cancel','PUT');loadRequests()})}
 async function verifyPassCode(){
  const code=$('passCodeIn').value.trim().toUpperCase();if(!code)return;
  try{
