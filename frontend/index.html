@@ -80,6 +80,13 @@ td,th{padding:8px 6px;border:1px solid #dfe3f0;text-align:left}
   <div class="row" id="stats"></div></div>
 
  <div id="ent">
+  <div id="liveStatusCard" class="card hide">
+   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;border-bottom:1.5px solid #e2e5f1;padding-bottom:8px">
+    <b style="color:#1b1846;font-size:15px">⚡ Live Resident Confirmations</b>
+    <button type="button" class="s b" onclick="load(false)">🔄 Refresh</button>
+   </div>
+   <div id="liveStatusList"></div>
+  </div>
   <div id="gateVerify" class="card"><h3>Verify Resident Pass / QR</h3>
    <div class="loc-bar">
     <input id="passCodeIn" placeholder="Enter Pass Code (e.g. GP-...)" autocapitalize="characters">
@@ -114,7 +121,9 @@ td,th{padding:8px 6px;border:1px solid #dfe3f0;text-align:left}
      </select>
      <input id="dcompOther" class="hide" placeholder="Enter delivery company name *">
     </div>
-    <input id="vn" placeholder="Visitor name *"><input id="ph" type="tel" placeholder="Phone number">
+    <input id="ph" type="tel" placeholder="Phone number (auto-fills saved person)" oninput="onPhoneInput()">
+    <div id="lookupMsg" style="font-size:12px;margin:-4px 0 8px"></div>
+    <input id="vn" placeholder="Visitor name *">
     <input id="vh" placeholder="Vehicle no. (e.g. KA01AB1234)">
     <select id="flatPick" onchange="onFlatPick()">
      <option value="">Select Resident Flat *</option>
@@ -217,7 +226,7 @@ td,th{padding:8px 6px;border:1px solid #dfe3f0;text-align:left}
  </div>
 </div>
 <script src="config.js"></script><script>const API=window.API_URL||'';
-let T=localStorage.t,R=localStorage.r,N=localStorage.n,F=localStorage.f||'',E=[],REQS=[],PHOTO='',LOC=null,CAM_STREAM=null,QR_STREAM=null,QR_TIMER=null,POLL_TIMER=null,SEEN_PENDING=new Set();
+let T=localStorage.t,R=localStorage.r,N=localStorage.n,F=localStorage.f||'',E=[],REQS=[],PHOTO='',LOC=null,CAM_STREAM=null,QR_STREAM=null,QR_TIMER=null,POLL_TIMER=null,LOOK_TIMER=null,SEEN_PENDING=new Set();
 const $=i=>document.getElementById(i),f=t=>t?new Date(t).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}):'-';
 function gpModal(msg,onOk){
  $('gpDlgMsg').textContent=String(msg||'');
@@ -255,7 +264,7 @@ function start(){
  }else{
   tab('ent');$('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);$('xlsxBtn').classList.toggle('hide',!a);
   initFlatDropdowns();detectLocation(false);load();loadRequests();
-  if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{if(document.activeElement!==$('q')){load(true);loadRequests()}},5000);
+  if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{if(document.activeElement!==$('q')){load(true);loadRequests()}},3000);
   if(a){stats();guards();residents()}
  }
 }
@@ -372,6 +381,7 @@ function clearPhoto(){
 }
 function showPhoto(src){$('modalImg').src=src;$('modal').classList.remove('hide')}
 async function load(silent){try{E=await api('entries?q='+encodeURIComponent($('q').value)+'&date='+$('d').value+'&inside='+($('ins').checked?1:0));
+ renderLiveStatus();
  $('rows').innerHTML=E.map(e=>{
   const img=e.photo?`<img class="thumb" src="${e.photo}" onclick="showPhoto(this.src)" title="View photo">`:'';
   const locText=e.location&&e.location.address?esc(e.location.address):'-';
@@ -418,6 +428,46 @@ function renderCompanyGrid(){
 }
 function pickCompany(n){
  $('dcomp').value=n;onCompChange();renderCompanyGrid();
+}
+function renderLiveStatus(){
+ const card=$('liveStatusCard'),list=$('liveStatusList');if(!card||!list)return;
+ const recent=E.slice(0,5);
+ if(!recent.length){card.classList.add('hide');return}
+ card.classList.remove('hide');
+ list.innerHTML=recent.map(e=>{
+  const st=e.approvalStatus||'pending';
+  const stLabel={pending:'⏳ Waiting Resident',approved:'✅ Allowed',leave_at_gate:'📦 Leave at Gate',denied:'❌ Denied'}[st]||st;
+  const tag=e.entryType==='delivery'?`${companyLogoHtml(e.company)||'📦 '}${esc(e.company||'Delivery')}`:'🧑 Visitor';
+  return `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #e8eaf4;flex-wrap:wrap">
+   ${e.photo?`<img class="thumb" src="${e.photo}" onclick="showPhoto(this.src)">`:''}
+   <div style="flex:1;min-width:130px"><b>${esc(e.visitorName)}</b> <small>(${tag})</small><br><small>Flat <b>${esc(e.whomToMeet)}</b> • ${f(e.inTime)}</small></div>
+   <span class="badge b-${esc(st)}">${esc(stLabel)}</span>
+  </div>`;
+ }).join('');
+}
+function onPhoneInput(){
+ clearTimeout(LOOK_TIMER);
+ const clean=$('ph').value.replace(/\D/g,'');
+ if(clean.length<6){$('lookupMsg').innerHTML='';return}
+ LOOK_TIMER=setTimeout(async()=>{
+  try{
+   const p=await api('entries/lookup?phone='+encodeURIComponent(clean));
+   if(!p){$('lookupMsg').innerHTML='<span style="color:#64748b">New person — details &amp; photo will be saved for next time.</span>';return}
+   if(p.visitorName)$('vn').value=p.visitorName;
+   if(p.vehicleNo)$('vh').value=p.vehicleNo;
+   if(p.entryType){
+    $('etype').value=p.entryType;onTypeChange();
+    if(p.entryType==='delivery'&&p.company){
+     const opts=[...$('dcomp').options].map(o=>o.value||o.text);
+     if(opts.includes(p.company)){$('dcomp').value=p.company}
+     else{$('dcomp').value='Other';$('dcompOther').value=p.company}
+     onCompChange();
+    }
+   }
+   if(p.photo)setPhoto(p.photo);
+   $('lookupMsg').innerHTML=`<span style="color:#059669;font-weight:600">✅ Saved profile loaded: ${esc(p.visitorName)}${p.company?' ('+esc(p.company)+')':''} — select Flat &amp; Save!</span>`;
+  }catch(_){}
+ },250);
 }
 function onTypeChange(){
  const d=$('etype').value==='delivery';
@@ -472,7 +522,7 @@ async function addEntry(){try{
  }else{
   $('entryMsg').innerHTML='<span style="color:#667">Entry saved (no resident account linked to this flat).</span>';
  }
- ['vn','ph','vh','wm','pu','dcompOther'].forEach(i=>$(i).value='');$('etype').value='visitor';$('dcomp').value='';$('flatPick').value='';$('blk').value='';$('fno').value='';$('blockFlatRow').classList.remove('hide');onTypeChange();onCompChange();clearPhoto();stopCamera();load();if(R=='admin')stats()}catch(e){alert(e.message)}}
+ ['vn','ph','vh','wm','pu','dcompOther'].forEach(i=>$(i).value='');$('lookupMsg').innerHTML='';$('etype').value='visitor';$('dcomp').value='';$('flatPick').value='';$('blk').value='';$('fno').value='';$('blockFlatRow').classList.remove('hide');onTypeChange();onCompChange();clearPhoto();stopCamera();load();if(R=='admin')stats()}catch(e){alert(e.message)}}
 async function loadMyEntries(){
  if(R!=='resident')return;
  try{

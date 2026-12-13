@@ -1,12 +1,21 @@
 const router = require('express').Router();
 const XLSX = require('xlsx');
 const Entry = require('../models/Entry');
+const Profile = require('../models/Profile');
 const Request = require('../models/Request');
 const User = require('../models/User');
 const { auth, wrap } = require('../middleware/auth');
 const { sendAutoSms } = require('../utils/sms');
 
 const normFlat = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Guard & Admin lookup saved visitor/delivery profile by phone number
+router.get('/lookup', auth(['guard', 'admin']), wrap(async (req, res) => {
+  const clean = String(req.query.phone || '').replace(/\D/g, '');
+  if (clean.length < 6) return res.json(null);
+  const p = await Profile.findOne({ phone: clean }).lean();
+  res.json(p || null);
+}));
 
 // Guard & Admin fetch registered flats/residents for dropdown selection
 router.get('/flats', auth(['guard', 'admin']), wrap(async (req, res) => {
@@ -76,6 +85,12 @@ router.post('/', auth(), wrap(async (req, res) => {
     entryType: type, company: comp,
     vehicleNo: (vehicleNo || '').toUpperCase().replace(/\s+/g, ''), guard: req.user.name,
     approvalStatus: 'pending' });
+  const cleanPhone = String(phone || '').replace(/\D/g, '');
+  if (cleanPhone.length >= 6) {
+    const profUpd = { visitorName, entryType: type, company: comp, vehicleNo: entry.vehicleNo, updatedAt: new Date() };
+    if (photo) profUpd.photo = photo;
+    await Profile.findOneAndUpdate({ phone: cleanPhone }, { $set: profUpd }, { upsert: true });
+  }
   const residents = await User.find({ role: 'resident' }).select('name flatNo phone');
   const match = residents.find(u => normFlat(u.flatNo) === normFlat(whomToMeet));
   let smsStatus = 'manual';
