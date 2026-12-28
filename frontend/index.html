@@ -245,9 +245,26 @@ function gpModal(msg,onOk){
  $('gpDlg').classList.remove('hide');
 }
 window.alert=msg=>gpModal(msg);
-async function api(p,m='GET',b){const r=await fetch(API+'/api/'+p,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:b?JSON.stringify(b):undefined});
- const j=await r.json();if(r.status==401&&T){logout();}if(!r.ok)throw new Error(j.error||'Error');return j}
-async function login(){try{const j=await fetch(API+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('u').value,password:$('p').value})}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error);return j});
+const isGAS=API.includes('script.google.com');
+async function api(p,m='GET',b){
+ let url=API+'/api/'+p,opts={method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:b?JSON.stringify(b):undefined};
+ if(isGAS){
+  const [route,qs]=p.split('?');
+  if(m==='GET'){
+   url=API+'?route='+encodeURIComponent(route)+'&token='+encodeURIComponent(T||'')+(qs?'&'+qs:'');
+   opts={method:'GET'};
+  }else{
+   url=API;
+   opts={method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...(b||{}),_route:route,_method:m,_token:T||''})};
+  }
+ }
+ const r=await fetch(url,opts);
+ const j=await r.json();
+ if((r.status==401||j._status==401)&&T){logout();}
+ if(!r.ok||j.error)throw new Error(j.error||'Error');
+ return j;
+}
+async function login(){try{const j=await api('login','POST',{username:$('u').value,password:$('p').value});
  T=localStorage.t=j.token;R=localStorage.r=j.role;N=localStorage.n=j.name;F=localStorage.f=j.flatNo||'';start()}catch(e){alert(e.message)}}
 function logout(){stopCamera();stopQR();localStorage.clear();location.reload()}
 function start(){
@@ -358,10 +375,10 @@ function stopCamera(){
  const ov=$('camOverlay');if(ov)ov.classList.add('hide');
 }
 function compressImage(src,w,h){
- const max=640,scale=Math.min(1,max/Math.max(w,h));
+ const max=420,scale=Math.min(1,max/Math.max(w,h));
  const c=document.createElement('canvas');c.width=Math.round(w*scale);c.height=Math.round(h*scale);
  c.getContext('2d').drawImage(src,0,0,c.width,c.height);
- return c.toDataURL('image/jpeg',0.72);
+ return c.toDataURL('image/jpeg',0.6);
 }
 function setPhoto(dataUrl){
  PHOTO=dataUrl;
@@ -606,8 +623,8 @@ async function addResident(){try{await api('users','POST',{name:$('rn').value,fl
 async function delR(id){gpModal('Remove resident?',async()=>{await api('users/'+id,'DELETE');residents()})}
 function buildPassCard(r){
  const base=(API||location.origin);
- const passUrl=r.passUrl||(location.origin+'/?pass='+encodeURIComponent(r.passCode));
- const qrUrl=base+'/api/requests/qr/'+encodeURIComponent(r.passCode);
+ const passUrl=r.passUrl||(location.origin+location.pathname+'?pass='+encodeURIComponent(r.passCode));
+ const qrUrl=isGAS?('https://api.qrserver.com/v1/create-qr-code/?size=240x240&data='+encodeURIComponent(r.passCode)):(base+'/api/requests/qr/'+encodeURIComponent(r.passCode));
  const smsText=r.smsText||`GatePass for Flat ${r.flatNo}: Code ${r.passCode}. Show QR pass at gate: ${passUrl}`;
  const smsHref='sms:'+(r.phone||'')+'?body='+encodeURIComponent(smsText);
  const smsStatus=r.smsStatus==='sent'?'Automatic SMS sent.':r.phone?'Automatic SMS unavailable; send it manually or share the QR.':'No visitor phone was provided; share the QR pass.';
@@ -686,8 +703,8 @@ function stopQR(){
 async function showPublicPass(code){
  $('login').classList.add('hide');$('passView').classList.remove('hide');
  try{
-  const r=await fetch((API||'')+'/api/requests/pass/'+encodeURIComponent(code)).then(async x=>{const j=await x.json();if(!x.ok)throw new Error(j.error);return j});
-  const qrUrl=(API||'')+'/api/requests/qr/'+encodeURIComponent(r.passCode);
+  const r=isGAS?await api('requests/pass/'+encodeURIComponent(code),'GET'):await fetch((API||'')+'/api/requests/pass/'+encodeURIComponent(code)).then(async x=>{const j=await x.json();if(!x.ok)throw new Error(j.error);return j});
+  const qrUrl=isGAS?('https://api.qrserver.com/v1/create-qr-code/?size=240x240&data='+encodeURIComponent(r.passCode)):((API||'')+'/api/requests/qr/'+encodeURIComponent(r.passCode));
   $('passView').innerHTML=`<h3>GatePass Visitor Pass</h3>
    <div class="code-pill">${esc(r.passCode)}</div>
    <div><b>${esc(r.visitorName)}</b></div>
@@ -699,8 +716,16 @@ async function showPublicPass(code){
  }catch(e){$('passView').innerHTML=`<h3>Pass Not Found</h3><p>${esc(e.message)}</p>`}
 }
 function downloadExcel(){
- const url=(API||'')+'/api/entries/export.xlsx?token='+encodeURIComponent(T)+'&q='+encodeURIComponent($('q').value)+'&date='+encodeURIComponent($('d').value)+'&inside='+($('ins').checked?1:0);
- const a=document.createElement('a');a.href=url;a.download='gatepass-entries.xlsx';a.target='_blank';document.body.appendChild(a);a.click();a.remove();
+ if(!isGAS){
+  const url=(API||'')+'/api/entries/export.xlsx?token='+encodeURIComponent(T)+'&q='+encodeURIComponent($('q').value)+'&date='+encodeURIComponent($('d').value)+'&inside='+($('ins').checked?1:0);
+  const a=document.createElement('a');a.href=url;a.download='gatepass-entries.xlsx';a.target='_blank';document.body.appendChild(a);a.click();a.remove();
+  return;
+ }
+ const cols=['Visitor','Type','Company','Phone','Vehicle','Flat','Purpose','Status','Location','Guard','In Time','Out Time'];
+ const trs=E.map(e=>'<tr>'+[e.visitorName,e.entryType,e.company,e.phone,e.vehicleNo,e.whomToMeet,e.purpose,e.approvalStatus||'pending',e.location&&e.location.address,e.guard,f(e.inTime),f(e.outTime)].map(v=>'<td>'+esc(v||'')+'</td>').join('')+'</tr>').join('');
+ const html='<table><tr>'+cols.map(c=>'<th>'+c+'</th>').join('')+'</tr>'+trs+'</table>';
+ const b=new Blob([html],{type:'application/vnd.ms-excel'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='gatepass-entries.xls';a.click();
 }
 function csv(){const h='Visitor,Phone,Vehicle,Whom to meet,Purpose,Location,Guard,In,Out\n';const c=v=>'"'+String(v||'').replace(/"/g,'""')+'"';
  const b=new Blob([h+E.map(e=>[e.visitorName,e.phone,e.vehicleNo,e.whomToMeet,e.purpose,e.location&&e.location.address,e.guard,f(e.inTime),f(e.outTime)].map(c).join(',')).join('\n')],{type:'text/csv'});
