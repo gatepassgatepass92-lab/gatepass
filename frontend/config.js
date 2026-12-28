@@ -1,3 +1,1 @@
-// Leave empty when backend serves the frontend (default).
-// If you host frontend separately, put backend URL here, e.g. 'https://gatepass-api.onrender.com'
-window.API_URL = '';
+window.API_URL = 'https://script.google.com/macros/s/AKfycbwUTvULY4AKNcI2htaTBgdQmXxyxLQGErakEZFMQz19ZKr3dJDx4wzoDzhUdDi6Fg4/exec';

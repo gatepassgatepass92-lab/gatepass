@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "GatePass",
+    "slug": "gatepass-mobile",
+    "version": "1.2.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.gatepass.app",
+      "versionCode": 3,
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "INTERNET"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#1E1B4A",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "ac7adab0-a458-4036-845e-df03e71a3f1d"
+      }
+    },
+    "owner": "vishwabhai"
+  }
+}
