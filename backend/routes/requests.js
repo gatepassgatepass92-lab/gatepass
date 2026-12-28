@@ -5,6 +5,7 @@ const Request = require('../models/Request');
 const Entry = require('../models/Entry');
 const { auth, wrap } = require('../middleware/auth');
 const { sendAutoSms } = require('../utils/sms');
+const { syncToGoogleSheet } = require('../utils/gsheet');
 
 function makePassCode() {
   return 'GP-' + crypto.randomBytes(6).toString('hex').toUpperCase();
@@ -114,6 +115,7 @@ router.post('/:id/checkin', auth(['guard', 'admin']), wrap(async (req, res) => {
       { new: true }
     );
     if (!updated) throw new Error('Could not complete pass check-in');
+    syncToGoogleSheet(entry);
     res.json({ request: updated, entry });
   } catch (error) {
     if (entry) await Entry.findByIdAndDelete(entry._id);

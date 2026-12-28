@@ -36,6 +36,7 @@ td,th{padding:8px 6px;border:1px solid #dfe3f0;text-align:left}
 #gpDlgTitle{font-size:16px;font-weight:700;color:#1b1846;margin-bottom:8px}
 #gpDlgMsg{font-size:14px;color:#334155;margin-bottom:16px;line-height:1.45;word-break:break-word}
 #gpDlgBtns{display:flex;justify-content:flex-end;gap:8px}
+@media print{header,#adminTabs,#liveStatusCard,#gateVerify,#form,.loc-bar,#q,#d,#ins,#csv,#xlsxBtn,#pdfBtn,button,th:last-child,td:last-child{display:none!important}body{background:#fff}.card{border:0;box-shadow:none;padding:0}}
 .thumb{width:42px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer;vertical-align:middle;margin-right:6px;border:1px solid #d5daf0}
 .loc-bar{display:flex;gap:8px;align-items:center;margin:4px 0 10px}
 .loc-bar input{margin:0;flex:1}
@@ -166,6 +167,7 @@ td,th{padding:8px 6px;border:1px solid #dfe3f0;text-align:left}
    <label><input type="checkbox" id="ins" onchange="load()" style="width:auto"> Only inside now</label>
    <button class="s b hide" id="csv" onclick="csv()">Export CSV</button>
    <button class="s hide" id="xlsxBtn" onclick="downloadExcel()">📊 Export Excel (.xlsx)</button>
+   <button class="s b hide" id="pdfBtn" onclick="window.print()">📄 Print / PDF</button>
    <div class="t"><table><thead><tr><th>Visitor</th><th>Vehicle</th><th>Meeting</th><th>Location</th><th>In</th><th>Out</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>
  </div>
 
@@ -256,14 +258,14 @@ function start(){
  $('who').textContent=N+' ('+R+(F?', '+F:'')+')';
  const a=R=='admin',res=R=='resident';
  $('adminTabs').classList.toggle('hide',!a);
- $('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);$('xlsxBtn').classList.toggle('hide',!a);
+ $('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);$('xlsxBtn').classList.toggle('hide',!a);$('pdfBtn').classList.toggle('hide',!a);
  if(res){
   tab('req');if(F){$('rfl').value=F;$('rfl').readOnly=true;$('rfl').style.background='#eef0f7';$('rfl').style.color='#4a4e6d'}
   if('Notification' in window&&Notification.permission==='default'){Notification.requestPermission().catch(()=>{})}
   loadRequests();loadMyEntries();
   if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{loadMyEntries();loadRequests()},5000);
  }else{
-  tab('ent');$('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);$('xlsxBtn').classList.toggle('hide',!a);
+  tab('ent');$('d').classList.toggle('hide',!a);$('csv').classList.toggle('hide',!a);$('xlsxBtn').classList.toggle('hide',!a);$('pdfBtn').classList.toggle('hide',!a);
   initFlatDropdowns();detectLocation(false);load();loadRequests();
   if(!POLL_TIMER)POLL_TIMER=setInterval(()=>{if(document.activeElement!==$('q')){load(true);loadRequests()}},3000);
   if(a){stats();guards();residents()}

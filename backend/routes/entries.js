@@ -6,6 +6,7 @@ const Request = require('../models/Request');
 const User = require('../models/User');
 const { auth, wrap } = require('../middleware/auth');
 const { sendAutoSms } = require('../utils/sms');
+const { syncToGoogleSheet } = require('../utils/gsheet');
 
 const normFlat = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -99,6 +100,7 @@ router.post('/', auth(), wrap(async (req, res) => {
     const msg = `GatePass Alert for Flat ${match.flatNo}: ${visitorName} (${label}) is at the gate. Open GatePass to Approve/Deny.`;
     smsStatus = await sendAutoSms(match.phone, msg);
   }
+  syncToGoogleSheet(entry);
   res.json({ ...entry.toObject(), smsStatus, notifiedResident: match ? { name: match.name, flatNo: match.flatNo, phone: match.phone || '' } : null });
 }));
 router.put('/:id/decision', auth(['resident', 'admin']), wrap(async (req, res) => {
@@ -117,11 +119,15 @@ router.put('/:id/decision', auth(['resident', 'admin']), wrap(async (req, res) =
   entry.decisionAt = new Date();
   if (decision === 'leave_at_gate' || decision === 'denied') entry.outTime = entry.outTime || new Date();
   await entry.save();
+  syncToGoogleSheet(entry);
   res.json(entry);
 }));
 router.put('/:id/out', auth(), wrap(async (req, res) => {
   const entry = await Entry.findByIdAndUpdate(req.params.id, { outTime: new Date() }, { new: true });
-  if (entry) await Request.findOneAndUpdate({ entryId: entry._id }, { status: 'checked_out' });
+  if (entry) {
+    await Request.findOneAndUpdate({ entryId: entry._id }, { status: 'checked_out' });
+    syncToGoogleSheet(entry);
+  }
   res.json(entry);
 }));
 router.delete('/:id', auth(['admin']), wrap(async (req, res) =>
