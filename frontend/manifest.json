@@ -1,0 +1,12 @@
+{
+  "name": "GatePass",
+  "short_name": "GatePass",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#151238",
+  "theme_color": "#151238",
+  "icons": [
+    { "src": "gp-logo.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "gp-logo.jpg", "sizes": "512x512", "type": "image/jpeg" }
+  ]
+}
